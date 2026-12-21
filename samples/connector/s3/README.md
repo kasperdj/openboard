@@ -67,7 +67,7 @@ openboard connector run s3              # sync once
 openboard connector enable s3           # then every minute, while the app (or `serve`) runs
 ```
 
-The keys and the passphrase go to the Keychain (Secret Service or a private file on Linux).
+The keys and the passphrase go to Windows Credential Manager.
 Typed after `echo`, they stay in your shell history. To keep them out of it, run
 `openboard connector set s3 passphrase` alone, type the value, and press Ctrl-D.
 
@@ -94,7 +94,7 @@ device go.
   few KB a day), but a later version could write fresh bases and drop the changes they cover.
 - **Coming back after a remove or reset**: if this device changed the board while it wasn't
   syncing (deleted a project, say), it doesn't send that straight away. It asks: **Send to Other
-  Devices** (they get the changes, deletions included), or **Discard on This Mac** (nothing is sent,
+  Devices** (they get the changes, deletions included), or **Discard on This Device** (nothing is sent,
   and this device takes the shared board back; the changes stay in History). Until you choose, it
   doesn't sync. On the command line: `openboard connector run s3 --action send` or `--action discard`.
 - **Removing or resetting the connector** takes this device out of `devices/` first, so the others

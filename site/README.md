@@ -12,8 +12,9 @@ the app's theme editor that recolors a small window.
   release.
 - `shared/clips/`: the motion clips, light and dark, as MP4 with a still. `shared/clips.js` plays
   them (only on screen, never with reduced motion).
-- `shared/shots/`: app screenshots from `mac/tools/snap.sh`, as JPEG at 2000 px wide.
-- `shared/icons/`: the ten app icons as light and dark tiles, from `mac/tools/make_icon --tiles`.
+- `shared/shots/`: app screenshots, as JPEG at 2000 px wide. They and the clips were taken from the
+  former macOS app and have not been retaken on Windows yet.
+- `shared/icons/`: the ten app icons as light and dark tiles.
 
 ## Preview
 
@@ -23,5 +24,5 @@ python3 -m http.server 4173 --directory site
 
 Then open http://localhost:4173/.
 
-Downloads point at `releases/latest/download/OpenBoard.dmg`, which the release workflow attaches
-to every release, so the links never change.
+Downloads point at `releases/latest/download/OpenBoard-windows-x64.zip` (and `-arm64`), which the
+release workflow attaches to every release, so the links never change.
