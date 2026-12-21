@@ -15,18 +15,6 @@ const seen = new IntersectionObserver((entries) => {
 }, { threshold: 0.12 });
 targets.forEach((el) => seen.observe(el));
 
-// The hero's download button offers the visitor's own platform; the download section lists all three.
-const hero = document.getElementById("hero-download");
-const ua = navigator.userAgent;
-const own = /Windows/.test(ua) ? ["windows", "i-windows", "Download for Windows"]
-  : /Linux/.test(ua) && !/Android/.test(ua) ? ["linux", "i-linux", "Download for Linux"] : null;
-if (hero && own) {
-  const [fact, icon, label] = own;
-  hero.dataset.factHref = fact;
-  hero.href = window.FACTS?.[fact] ?? hero.href;
-  hero.innerHTML = `<svg class="ico"><use href="#${icon}"/></svg>${label}`;
-}
-
 // The header's star count, from GitHub's public API, kept for an hour so a visit makes at most one call.
 (async () => {
   const out = document.getElementById("star-count");

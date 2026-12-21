@@ -1,8 +1,9 @@
 # OpenBoard for Windows: feature parity checklist
 
-Audit of the macOS app (`mac/Sources/OpenBoard`, 11k lines of SwiftUI/AppKit), the Rust core (`core/`), the
-`openboard` command and MCP server, and the build and release tooling. Every row is a behavior the
-Windows app (`windows/`) must have. The right column names where it lives on Windows and how it is
+The checklist the Windows app was ported from: an audit of the former macOS app (SwiftUI/AppKit, removed
+from this repository along with the Linux app), the Rust core (`core/`), the `openboard` command and MCP
+server, and the build and release tooling. Every row is a behavior the Windows app (`windows/`) must have;
+the "Feature (macOS)" column names the behavior it was ported from. The right column names where it lives on Windows and how it is
 checked: **R** a Rust test (`cargo test`), **C** a core test (`windows/tests/OpenBoard.Core.Tests`, runs
 the C# bridge against the real Rust library), **U** the WinApp CLI UI test (`windows/tests/ui/run.ps1`
 drives the built app with `winapp ui`).

@@ -60,7 +60,7 @@ inbox/
 | `id` | yes | `a-z`, `0-9`, `-`; 2 to 32 characters, starting with a letter or digit. Its folder's name and its actor in History. |
 | `name`, `version` | yes | `version` is semver (`1.2.0`). |
 | `author`, `homepage` | no | Shown when it's added. |
-| `run` | yes | The program per platform (`macos`, `linux`, `windows`): a path inside the folder. |
+| `run` | yes | The program per platform: a path inside the folder. OpenBoard runs the `windows` one; `macos` and `linux` are still read, so one folder can also serve a build of the core for those systems. |
 | `mode` | yes | When it runs; below. |
 | `every` | with `schedule` | How often at most: a duration (`30s`, `5m`, `1h`, `1d`; at least `1m`) or a cron line in local time (`0 9 * * 1-5`, `@daily`). People can pick a slower pace or their own cron line, never one that runs more often. |
 | `permissions` | yes | What it may do; below. |
@@ -122,8 +122,7 @@ Types: `text`, `secret`, `url`, `number`, `toggle`, `choice`, `list` (lines), `f
   repository). Each project turns a connector on or off. A connector can't be turned on, and
   doesn't run, until its required fields have values.
 - `options_from: "repos"` fills a menu by running the program with `options repos`.
-- Secrets go to the system's password store (Keychain, Credential Manager, Secret Service; a file
-  only its owner can read where there is none). They are never in the store, exports, or logs, and
+- Secrets go to the system's password store (Windows Credential Manager). They are never in the store, exports, or logs, and
   values that show up in the log are masked.
 - Settings stay on the computer they were made on: they aren't exported or synced.
 
@@ -209,11 +208,9 @@ openboard connector add FOLDER          # shows what it asks for
 openboard connector add FOLDER --yes    # copies it into the connectors folder
 ```
 
-Connectors live beside the store: `~/Library/Application Support/OpenBoard/Connectors/` on a Mac,
-`~/.local/share/OpenBoard/connectors/` on Linux, `%APPDATA%\OpenBoard\Connectors\` on Windows. Adding
+Connectors live beside the store, in `%APPDATA%\OpenBoard\Connectors\`. Adding
 a folder whose id is already there updates it: settings and secrets stay, and new permissions are
-asked for. On a Mac the quarantine flag is cleared after you confirm; sign and notarize what you
-ship. Links inside the folder, and a program outside it, are refused.
+asked for. Links inside the folder, and a program outside it, are refused.
 
 `openboard connector serve` runs connectors by their mode on a computer without the app; only one
 of the two runs them at a time.

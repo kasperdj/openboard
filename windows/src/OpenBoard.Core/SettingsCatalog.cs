@@ -125,7 +125,7 @@ public sealed record SettingEntry(string Id, SettingsTab Pane, string Title, str
         Keywords: "back up now backups show restore");
     public static readonly SettingEntry Transfer = new(
         "transfer", SettingsTab.Data, "Import or export", MoveDataSection,
-        Keywords: "json move copy another computer mac migrate");
+        Keywords: "json move copy another computer migrate");
 
     public static readonly SettingEntry AppIconLook = new(
         SettingKey.AppIconLook, SettingsTab.Icon, "Look", AppIconSection,
