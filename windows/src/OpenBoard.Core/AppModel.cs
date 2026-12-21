@@ -111,6 +111,7 @@ public sealed class AppModel : INotifyPropertyChanged
     private Dictionary<string, IReadOnlyList<Module>> cachedModulesByProject = new(StringComparer.Ordinal);
     private Dictionary<string, List<Pin>> pinsByProject = new();
     private HashSet<string> blockedTaskIds = new();
+    private Dictionary<string, string> emailLinks = new(StringComparer.Ordinal);
     private string? lastSpaceId;
     private long seenDataVersion;
 
@@ -321,6 +322,22 @@ public sealed class AppModel : INotifyPropertyChanged
 
     public bool IsBlocked(string taskId) => blockedTaskIds.Contains(taskId);
 
+    /// The link that opens the email a work item was made from, when it was dropped from Outlook.
+    public string? EmailLinkOf(string taskId) => emailLinks.TryGetValue(taskId, out var link) ? link : null;
+
+    private void ReloadEmailLinks()
+    {
+        var found = new Dictionary<string, string>(StringComparer.Ordinal);
+        List<ItemLink> links;
+        try { links = Store.ItemLinks(); }
+        catch (CoreException) { links = new List<ItemLink>(); }
+        foreach (var link in links)
+        {
+            if (link.Kind == LinkKind.Evidence && link.TargetRef is { } target && OutlookDrop.IsEmailLink(target)) found.TryAdd(link.SourceItem, target);
+        }
+        emailLinks = found;
+    }
+
     public List<ItemLink> LinksFor(string taskId)
     {
         try { return Store.ItemLinks(taskId); }
@@ -458,6 +475,7 @@ public sealed class AppModel : INotifyPropertyChanged
         if (ModuleFilter is { } module && !modulesById.ContainsKey(module)) ModuleFilter = null;
         tasksByLane = Tasks.GroupBy(task => task.LaneId).ToDictionary(group => group.Key, group => group.ToList());
         blockedTaskIds = (Attempt(() => Store.BlockedTaskIds(destination.ProjectId)) ?? new List<string>()).ToHashSet();
+        ReloadEmailLinks();
         if (selectedTaskId is { } selected && Tasks.All(task => task.Id != selected)) SelectedTaskId = null;
         Changed(nameof(Tasks));
         Changed(nameof(SelectedTask));
@@ -1218,6 +1236,27 @@ public sealed class AppModel : INotifyPropertyChanged
         if (lane.ProjectId == SelectedProject?.Id) InsertLocally(task, atTop);
         else ReloadTasks();
         return true;
+    }
+
+    /// Makes a work item in `lane` for each email dropped from Outlook, titled by its subject and
+    /// linked to the email, and selects the last one. Returns how many were made.
+    public int AddTasksFromEmails(IReadOnlyList<DroppedEmail> emails, Lane lane)
+    {
+        var atTop = NewTasksGoOnTop;
+        var added = 0;
+        string? lastId = null;
+        foreach (var email in emails)
+        {
+            if (Attempt(() => Store.CreateTask(lane.Id, OutlookDrop.Title(email.Subject), atTop)) is not { } task) break;
+            if (ModuleFilter is { } module) _ = Attempt(() => Store.UpdateTask(task with { ModuleId = module }));
+            _ = Attempt(() => Store.CreateItemLink(task.Id, LinkKind.Evidence, null, email.Link));
+            lastId = task.Id;
+            added++;
+        }
+        if (added == 0) return 0;
+        ReloadTasks();
+        if (lane.ProjectId == SelectedProject?.Id && lastId is not null) SelectedTaskId = lastId;
+        return added;
     }
 
     public void MoveTask(string taskId, Lane lane, int index)

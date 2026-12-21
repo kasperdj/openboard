@@ -27,6 +27,10 @@ modules, and notes. Click a title to rename it in place (Ctrl Shift R).
 - **Task panel** beside the board with Details and **History**: every change to a work item, one
 entry per change, what it was and what it became, with the time.
 - **Links between work items** (Ctrl L).
+- **Emails as work items.** Drag a message from the new Outlook for Windows onto a lane of the
+board: it becomes a work item titled by its subject, with an Email button on the card and a link in
+the task panel that open the message in Outlook on the web. Only the subject and a link are kept,
+not the message itself.
 - **Projects as spaces.** The sidebar shows one project at a time: Overview, Work items, Modules,
 and Labels, then pins and folding sections. Ctrl Alt → and Ctrl Alt ← change project, Alt 1 to
 Alt 9 go straight to one, and the window takes its colors.

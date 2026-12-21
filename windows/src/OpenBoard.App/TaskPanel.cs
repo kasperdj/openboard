@@ -396,11 +396,15 @@ public sealed class TaskPanel
                 (LinkKind.Relates, _) => "Relates to",
                 _ => "Evidence",
             };
+            var isEmail = link.Kind == LinkKind.Evidence && OutlookDrop.IsEmailLink(link.TargetRef);
+            if (isEmail) badge = "Email";
             var otherId = outgoing ? link.TargetItem : link.SourceItem;
             var targetTask = link.Kind == LinkKind.Evidence || string.IsNullOrEmpty(otherId)
                 ? null
                 : Model.FindTaskById(otherId);
-            var labelText = link.Kind == LinkKind.Evidence
+            var labelText = isEmail
+                ? "Open in Outlook"
+                : link.Kind == LinkKind.Evidence
                 ? link.TargetRef ?? ""
                 : targetTask is not null
                     ? $"{Model.Identifier(targetTask)} · {targetTask.Title}"
