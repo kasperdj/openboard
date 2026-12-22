@@ -325,6 +325,13 @@ foreach ($theme in @('light', 'dark')) {
         Invoke-Ui 'command-project-settings'
         Wait 'project-settings-name'
         Shot 'project-settings' -Screen
+        # Two labels in a row: each is saved as it's added, and the New label row stays for the next.
+        foreach ($label in "UI $script:theme one", "UI $script:theme two") {
+            Set-UiValue 'project-settings-new-label' $label
+            Invoke-Ui 'project-settings-add-label'
+            Wait "label-name-$label"
+        }
+        Wait 'project-settings-new-label'
         Keys 'esc'
         Gone 'project-settings-name'
     }

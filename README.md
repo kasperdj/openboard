@@ -21,7 +21,7 @@ OpenBoard runs on Windows only. The macOS and Linux apps have been removed from 
 ## Features
 
 - **Kanban or List.** Backlog as the first column, your own lanes after it; a new project starts
-with Backlog, In Progress, and Done. Drag a card and the lane makes room; Ctrl ] and Ctrl [ move it a lane, Ctrl Enter marks it done.
+with Backlog, Planned, In Progress, and Done. Drag a card and the lane makes room; Ctrl ] and Ctrl [ move it a lane, Ctrl Enter marks it done.
 - **Work items** with ids like `WEB-12`, four types, five priorities, colored labels, due dates,
 modules, and notes. Click a title to rename it in place (Ctrl Shift R).
 - **Issue keys.** Give a work item the key it has in another tracker, like `EVMP-1`, and the app
@@ -40,7 +40,10 @@ Alt 9 go straight to one, and the window takes its colors.
 - **A theme per project**: up to three colors, a light or dark sidebar, and an icon or any emoji
 (Ctrl Shift T, Ctrl Alt I).
 - **Home** (Ctrl 0): what's overdue, due this week, and in progress across every project. Each
-project's Overview, Modules, and Labels show how much is done.
+project's Overview, Modules, and Labels show how much is done, and the Overview lists every open
+item that is overdue.
+- **A count on the taskbar button**: how many open work items, in all projects, are overdue or due
+today. It follows every change, and the turn of the day.
 - **Ctrl K** searches every project (titles, ids, notes, modules; words in any order, any
 language), finds settings, and runs commands.
 - **Window**: Ctrl S hides the sidebar; the page sits in a frame on the theme (Ctrl Alt F). Mica on

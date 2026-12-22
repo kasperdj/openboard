@@ -550,17 +550,14 @@ public sealed class ProjectView
     {
         var tasks = Model.Tasks;
         var open = tasks.Where(task => task.Status != TaskStatus.Done).ToList();
-        var due = open.Where(task => task.DueDate is not null)
-            .OrderBy(task => task.DueDate, StringComparer.Ordinal).ToList();
-        var overdue = due.Where(task => Day.IsOverdue(task.DueDate!)).ToList();
-        var horizon = Day.DaysFromToday(7);
-        var upcoming = due.Where(task => !Day.IsOverdue(task.DueDate!) &&
-            string.CompareOrdinal(task.DueDate, horizon) <= 0).ToList();
+        // Overdue covers every open item past its date, whatever lane it is in; see DueWork.
+        var overdue = DueWork.Overdue(tasks);
+        var upcoming = DueWork.Upcoming(tasks, 7);
         var complete = tasks.Where(task => task.Status == TaskStatus.Done)
             .OrderByDescending(task => task.CompletedAt ?? 0).ToList();
 
         var attention = Ui.Column(12, Ui.Subtitle("Due dates"),
-            AttentionList("Overdue", overdue, 4, Ui.Critical),
+            AttentionList("Overdue", overdue, 8, Ui.Critical),
             AttentionList("Next 7 days", upcoming, 5, Ui.TextSecondary));
         if (overdue.Count == 0 && upcoming.Count == 0)
             attention.Children.Add(Ui.Text("Nothing due in the next 7 days.", 14, null, Ui.TextSecondary));

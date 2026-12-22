@@ -15,7 +15,7 @@ public static class TaskSheet
         var draft = source with { LabelIds = new HashSet<string>(source.LabelIds) };
         var isEditing = draft.EditingTaskId is not null;
         var lanes = model.LanesFor(draft.ProjectId);
-        var labels = model.LabelsFor(draft.ProjectId);
+        var labels = model.LabelsByName(draft.ProjectId);
         var modules = model.ModulesFor(draft.ProjectId);
         var project = model.ProjectWithId(draft.ProjectId);
         var heading = isEditing && model.Tasks.FirstOrDefault(task => task.Id == draft.EditingTaskId) is { } editing

@@ -278,6 +278,32 @@ public sealed class AppModel : INotifyPropertyChanged
         return loaded;
     }
 
+    /// How many open work items, in every project that isn't archived, are overdue or due today:
+    /// the number on the app's taskbar button. It reads the other projects from the store, since
+    /// only the one on screen is loaded.
+    public int DueNowCount()
+    {
+        var count = 0;
+        foreach (var project in Projects)
+        {
+            if (project.Archived) continue;
+            IReadOnlyList<TaskItem> tasks;
+            if (project.Id == SelectedProject?.Id) tasks = Tasks;
+            else if (destination.IsHome && tasksByProject.TryGetValue(project.Id, out var loaded)) tasks = loaded;
+            else
+            {
+                try { tasks = Store.Tasks(project.Id); }
+                catch (CoreException) { continue; }
+            }
+            count += DueWork.DueNowCount(tasks);
+        }
+        return count;
+    }
+
+    /// A project's labels in name order, for the menus that put labels on a work item.
+    public IReadOnlyList<TaskLabel> LabelsByName(string projectId) =>
+        LabelsFor(projectId).OrderBy(label => label.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+
     public IReadOnlyList<TaskItem> TasksFor(string projectId)
     {
         if (projectId == SelectedProject?.Id) return Tasks;
@@ -915,7 +941,7 @@ public sealed class AppModel : INotifyPropertyChanged
             ThemeIntensity = draft.ThemeIntensity, ThemeGrain = draft.ThemeGrain,
         };
         if (Attempt(() => Store.CreateProjectFrom(draftProject)) is not { } project) return false;
-        RemoveToDoLanes(project.Id);
+        NamePlannedLane(project.Id);
         ThemeEditorProjectId = null;
         Pager.FinishPending(this);
         Pager.Hold(null);
@@ -926,20 +952,22 @@ public sealed class AppModel : INotifyPropertyChanged
         return true;
     }
 
-    /// A project made in the app has no To Do lane: work waits in the Backlog and moves straight to
-    /// In Progress. The core gives every new project one, so it is taken out here while it is
-    /// empty. A lane of that kind can still be added from the board.
-    private void RemoveToDoLanes(string projectId)
+    /// The first board lane of a project made in the app, right after the Backlog.
+    public const string PlannedLaneName = "Planned";
+
+    /// A project made in the app has Backlog, Planned, In Progress, and Done. The core names the
+    /// lane after the Backlog To Do, and its tests and the seed data rely on that, so the lane is
+    /// renamed here. It keeps its kind: a planned item is still one that hasn't been started.
+    private void NamePlannedLane(string projectId)
     {
         try
         {
-            var lanes = Store.Lanes(projectId);
-            if (lanes.FirstOrDefault(lane => lane.Status == TaskStatus.Backlog) is not { } backlog) return;
-            foreach (var lane in lanes.Where(lane => lane.Status == TaskStatus.Todo)) Store.DeleteLane(lane.Id, backlog.Id);
+            var first = Store.Lanes(projectId).FirstOrDefault(lane => lane.Status == TaskStatus.Todo);
+            if (first is not null && first.Name != PlannedLaneName) Store.RenameLane(first.Id, PlannedLaneName);
         }
         catch (CoreException)
         {
-            // The project is made either way; the lane can be deleted from its menu on the board.
+            // The project is made either way; the lane can be renamed from its menu on the board.
         }
     }
 
@@ -1064,10 +1092,12 @@ public sealed class AppModel : INotifyPropertyChanged
     }
 
 
-    public void CreateLabel(string name, string color, Project project)
+    /// Saves a new label at once. False when the store refuses it (a blank or taken name).
+    public bool CreateLabel(string name, string color, Project project)
     {
-        Attempt(() => Store.CreateLabel(project.Id, name, color));
+        var made = Attempt(() => Store.CreateLabel(project.Id, name, color)) is not null;
         ReloadTasks();
+        return made;
     }
 
     public void UpdateLabel(TaskLabel label)
