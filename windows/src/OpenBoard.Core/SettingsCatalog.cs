@@ -6,6 +6,7 @@ namespace OpenBoard.Core;
 public sealed record SettingEntry(string Id, SettingsTab Pane, string Title, string? Section = null, string Keywords = "")
 {
     public const string AgentsSection = "Agents";
+    public const string IssueTrackerSection = "Issue tracker";
     public const string PageFrameSection = "Page frame";
     public const string ShowOnCardsSection = "Show on cards";
     public const string LanesSection = "Lanes";
@@ -41,6 +42,9 @@ public sealed record SettingEntry(string Id, SettingsTab Pane, string Title, str
     public static readonly SettingEntry ConfirmDeletes = new(
         SettingKey.ConfirmDeletes, SettingsTab.General, "Ask before deleting tasks",
         Keywords: "confirm delete warning alert");
+    public static readonly SettingEntry IssueTrackerUrl = new(
+        SettingKey.IssueTrackerUrl, SettingsTab.General, "External issue tracker URL", IssueTrackerSection,
+        Keywords: "jira issue key link browse address open");
     public static readonly SettingEntry CommandPath = new(
         "commandPath", SettingsTab.General, "Add openboard to PATH", AgentsSection,
         Keywords: "cli command terminal mcp agent path");
@@ -138,7 +142,7 @@ public sealed record SettingEntry(string Id, SettingsTab Pane, string Title, str
         .Select(pane => new SettingEntry(PaneId(pane), pane, $"{pane} Settings", Keywords: "preferences"))
         .Concat(new[]
         {
-            LaunchPage, NewTaskPosition, ConfirmDeletes, CommandPath, CopyMcpCommand,
+            LaunchPage, NewTaskPosition, ConfirmDeletes, IssueTrackerUrl, CommandPath, CopyMcpCommand,
             Appearance, Accent, Density, TintedOverlays, PageFrame, PageFrameWidth, PageCornerRadius, PageFrameInFullScreen,
             SidebarAutoHides, ThemeTint, SwipeBetweenProjects, SidebarShowsPlanning,
             CardStyle, ShowTaskId, ShowPriority, ShowLabels, ShowDueDate, ShowModule, ShowBacklogColumn, DoneDisplay, DoneWindow,

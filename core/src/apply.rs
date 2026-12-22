@@ -721,6 +721,7 @@ pub(crate) fn shown(conn: &Connection, line: &Line) -> Result<Shown, CoreError> 
         "lane_id" => "status",
         "kind" => "type",
         "due_date" => "due date",
+        "issue_key" => "issue key",
         "module_id" => "module",
         "cycle_id" => "cycle",
         "label_ids" => "labels",

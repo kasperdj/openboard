@@ -527,10 +527,11 @@ public sealed class BoardView
             .Append(Settings.Bool(SettingKey.ShowModule)).Append(Ui.IsDark).Append('|').Append(Ui.AccentColor)
             .Append('|').Append(adding).Append('|').Append(onTop).Append('|').Append(hidden)
             .Append('|').Append(Model.HasActiveFilters).Append('|').Append(Model.RenamingTaskId)
-            .Append('|').Append(Model.SelectedTaskId).Append('|').Append(tasks.Count).Append(':');
+            .Append('|').Append(Model.SelectedTaskId).Append('|').Append(Settings.String(SettingKey.IssueTrackerUrl))
+            .Append('|').Append(tasks.Count).Append(':');
         foreach (var task in tasks)
         {
-            sb.Append(task.Id).Append(':').Append(task.Title).Append(':').Append(task.Kind).Append(':')
+            sb.Append(task.Id).Append(':').Append(task.IssueKey).Append(':').Append(task.Title).Append(':').Append(task.Kind).Append(':')
                 .Append(task.Priority).Append(':').Append(task.DueDate).Append(':').Append(task.ModuleId).Append(':')
                 .Append(task.Agent).Append(':').Append(task.AgentSession).Append(':').Append(Model.IsBlocked(task.Id)).Append(':')
                 .Append(Model.EmailLinkOf(task.Id) is not null).Append(':');
@@ -1246,13 +1247,16 @@ public sealed class BoardView
         var isBlocked = Model.IsBlocked(task.Id);
         var isDone = task.Status == TaskStatus.Done;
         var emailLink = isGhost || preview ? null : Model.EmailLinkOf(task.Id);
+        var issueLink = isGhost || preview ? null : Model.IssueLinkOf(task);
 
         var column = new StackPanel { Spacing = density.Spacing() };
         var showsId = Settings.Bool(SettingKey.ShowTaskId);
         if (showsId || showsPriority)
         {
             var left = showsId
-                ? (UIElement)Ui.Row(5, Parts.KindIcon(task.Kind, 12), Ui.Text(Model.Identifier(task), 11, FontWeights.Medium, Ui.TextTertiary))
+                ? (UIElement)Ui.Row(5, Parts.KindIcon(task.Kind, 12), issueLink is null
+                    ? (UIElement)Ui.Text(Model.Identifier(task), 11, FontWeights.Medium, Ui.TextTertiary)
+                    : Parts.IssueLink(task.IssueKey, issueLink).Id($"issue-{task.IssueKey}", "Open in the issue tracker"))
                 : new Grid();
             var right = showsPriority ? Parts.PriorityIcon(task.Priority, 12, isDone) : null;
             column.Children.Add(Ui.Columns("*,auto", left, right));

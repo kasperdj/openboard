@@ -196,7 +196,14 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
             // Older clients (including the Windows UI) do not serialize commit fields.
             // Omission preserves the stored reference; explicit null still unlinks it.
             let update_commit = args.get("task").and_then(|task| task.get("commit_id")).is_some();
-            to_json(store.update_task_fields(a.get::<TaskItem>("task")?, update_commit))
+            let mut task = a.get::<TaskItem>("task")?;
+            // Likewise the issue key: a client that doesn't know the field leaves it as it is.
+            if args.get("task").and_then(|task| task.get("issue_key")).is_none()
+                && let Ok(Some(saved)) = store.task(task.id.clone())
+            {
+                task.issue_key = saved.issue_key;
+            }
+            to_json(store.update_task_fields(task, update_commit))
         }
         "update_task_from" => to_json(store.update_task_from(a.get::<TaskItem>("base")?, a.get::<TaskItem>("task")?)),
         "move_task" => to_json(store.move_task(a.get("id")?, a.get("lane_id")?, a.get("index")?)),

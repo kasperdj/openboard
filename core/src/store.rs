@@ -381,6 +381,7 @@ impl ProjectStore {
         let task = TaskItem {
             id: db::new_id(),
             number: db::take_task_number(&transaction, &lane.project_id)?,
+            issue_key: String::new(),
             project_id: lane.project_id,
             lane_id: lane.id,
             title,
@@ -416,7 +417,7 @@ impl ProjectStore {
         Ok(created)
     }
 
-    /// Saves title, notes, type, priority, due date, commit metadata, cycle, and module. Lanes change through `move_task`,
+    /// Saves title, issue key, notes, type, priority, due date, commit metadata, cycle, and module. Lanes change through `move_task`,
     /// labels through `set_task_labels`.
     pub fn update_task(&self, task: TaskItem) -> Result<TaskItem, CoreError> {
         self.update_task_fields(task, true)
@@ -438,6 +439,7 @@ impl ProjectStore {
         };
         let patch = TaskItem {
             title: if edited.title != base.title { edited.title } else { saved.title.clone() },
+            issue_key: if edited.issue_key != base.issue_key { edited.issue_key } else { saved.issue_key.clone() },
             notes: if edited.notes != base.notes { edited.notes } else { saved.notes.clone() },
             kind: if edited.kind != base.kind { edited.kind } else { saved.kind },
             priority: if edited.priority != base.priority { edited.priority } else { saved.priority },
@@ -1390,6 +1392,7 @@ fn write_task_edit(
     actor: &str,
 ) -> Result<TaskItem, CoreError> {
     let title = required_text(&task.title, "Task title")?;
+    let issue_key = crate::model::normalized_issue_key(&task.issue_key)?;
     if let Some(due_date) = &task.due_date {
         validate_date(due_date)?;
     }
@@ -1427,6 +1430,7 @@ fn write_task_edit(
     }
     let edited = TaskItem {
         title,
+        issue_key,
         notes: task.notes,
         kind: task.kind,
         priority: task.priority,
@@ -1449,6 +1453,9 @@ fn record_edits(connection: &Connection, saved: &TaskItem, edited: &TaskItem, ac
     }
     if saved.notes != edited.notes {
         record_text(connection, id, "notes", &saved.notes, &edited.notes, actor)?;
+    }
+    if saved.issue_key != edited.issue_key {
+        record(connection, id, "issue key", &saved.issue_key, &edited.issue_key, actor)?;
     }
     if saved.kind != edited.kind {
         record(connection, id, "type", saved.kind.display(), edited.kind.display(), actor)?;
@@ -2062,6 +2069,40 @@ mod tests {
         assert_eq!((saved.status, saved.lane_id.as_str()), (TaskStatus::Todo, task.lane_id.as_str()));
         let invalid = TaskItem { due_date: Some("2026-02-30".into()), ..task };
         assert!(matches!(store.update_task(invalid), Err(CoreError::InvalidInput { .. })));
+    }
+
+    #[test]
+    fn an_issue_key_is_saved_trimmed_recorded_and_found() {
+        let store = store();
+        let project = store.create_project("Website".into()).unwrap();
+        let backlog = lane(&store, &project, TaskStatus::Backlog);
+        let task = store.create_task(backlog.id, "Send the invoice".into(), true).unwrap();
+        assert_eq!(task.issue_key, "");
+
+        let saved = store.update_task(TaskItem { issue_key: "  EL-995 ".into(), ..task.clone() }).unwrap();
+        assert_eq!(saved.issue_key, "EL-995");
+        let history = store.task_history(task.id.clone()).unwrap();
+        assert_eq!((history[0].field.as_str(), history[0].new_value.as_str()), ("issue key", "EL-995"));
+
+        // Found by its key as by its id, whole or by its start.
+        let titles = |query: &str| -> Vec<String> {
+            store.search_tasks(query.into(), 10).unwrap().into_iter().map(|t| t.title).collect()
+        };
+        assert_eq!(titles("el-995"), ["Send the invoice"]);
+        assert_eq!(titles("el-9"), ["Send the invoice"]);
+
+        // An editor that never saw the key leaves it alone.
+        let renamed =
+            store.update_task_from(task.clone(), TaskItem { title: "Send invoice 12".into(), ..task.clone() }).unwrap();
+        assert_eq!((renamed.title.as_str(), renamed.issue_key.as_str()), ("Send invoice 12", "EL-995"));
+
+        // One line of at most 40 characters; empty clears it.
+        for bad in ["EL\n995".to_string(), "x".repeat(41)] {
+            let refused = store.update_task(TaskItem { issue_key: bad, ..saved.clone() });
+            assert!(matches!(refused, Err(CoreError::InvalidInput { .. })));
+        }
+        let cleared = store.update_task(TaskItem { issue_key: String::new(), ..saved }).unwrap();
+        assert_eq!(cleared.issue_key, "");
     }
 
     #[test]
@@ -3110,7 +3151,11 @@ mod tests {
             let conn = rusqlite::Connection::open(&path).unwrap();
             conn.execute_batch("ALTER TABLE task DROP COLUMN agent; ALTER TABLE task DROP COLUMN agent_session;")
                 .unwrap();
-            conn.pragma_update(None, "user_version", (db::MIGRATIONS.len() - 1) as i64).unwrap();
+            // Start just before the repair, however many migrations come after it.
+            let same = |a: db::Migration, b: db::Migration| a as usize == b as usize;
+            let before =
+                db::MIGRATIONS.iter().position(|m| same(*m, db::ensure_module_archive_and_task_agent)).unwrap();
+            conn.pragma_update(None, "user_version", before as i64).unwrap();
         }
 
         let store = ProjectStore::open(path).unwrap();

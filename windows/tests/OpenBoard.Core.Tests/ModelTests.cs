@@ -73,7 +73,7 @@ public class ModelTests
         model.Destination = Destination.Project(model.Projects[0].Id);
         model.BeginNewTask();
         var draft = model.TaskDraft!;
-        Assert.Equal(TaskStatus.Todo, model.Lanes.First(lane => lane.Id == draft.LaneId).Status);
+        Assert.Equal(TaskStatus.Backlog, model.Lanes.First(lane => lane.Id == draft.LaneId).Status);
         draft.Title = "Add a sitemap";
         draft.Priority = Priority.High;
         draft.LabelIds = new() { model.Labels[0].Id };
@@ -154,9 +154,10 @@ public class ModelTests
         Assert.True(model.Create(topDraft));
         Assert.Equal("Created at top", model.TasksIn(done)[0].Title);
 
+        // A lane that is gone falls back to the Backlog, like a new work item with no lane given.
         var staleLane = todo with { Id = "deleted-lane-id" };
         model.BeginNewTask(staleLane);
-        Assert.Equal(todo.Id, model.TaskDraft!.LaneId);
+        Assert.Equal(TaskStatus.Backlog, model.Lanes.First(lane => lane.Id == model.TaskDraft!.LaneId).Status);
     }
 
     [Fact]
@@ -253,6 +254,43 @@ public class ModelTests
         settings.Set(SettingKey.ConfirmDeletes, false);
         model.RequestDelete(contact);
         Assert.DoesNotContain(model.Tasks, task => task.Id == contact.Id);
+    }
+
+    [Fact]
+    public void AnIssueKeyReplacesTheWorkItemsOwnId()
+    {
+        using var temp = new TempStore(seeded: true);
+        var model = temp.Model();
+        model.Destination = Destination.Project(model.Projects[0].Id);
+        model.BeginNewTask();
+        var draft = model.TaskDraft!;
+        draft.IssueKey = "  EL-995 ";
+        draft.Title = "Send the invoice";
+        Assert.True(model.Create(draft));
+        var made = model.Tasks.Single(task => task.Title == "Send the invoice");
+        Assert.Equal("EL-995", made.IssueKey);
+        Assert.Equal("EL-995", model.Identifier(made));
+
+        var edit = TaskDraft.Editing(made);
+        Assert.Equal("EL-995", edit.IssueKey);
+        edit.IssueKey = "";
+        Assert.True(model.Apply(edit));
+        var cleared = model.Tasks.Single(task => task.Id == made.Id);
+        Assert.Equal("", cleared.IssueKey);
+        Assert.Equal($"{model.SelectedProject!.Key}-{cleared.Number}", model.Identifier(cleared));
+    }
+
+    [Fact]
+    public void AProjectMadeInTheAppHasNoToDoLane()
+    {
+        using var temp = new TempStore(seeded: true);
+        var model = temp.Model();
+        model.BeginNewProject();
+        model.EditDraft(draft => draft with { Name = "Garden" });
+        Assert.True(model.CreateDraftProject());
+        Assert.Equal(new[] { TaskStatus.Backlog, TaskStatus.Doing, TaskStatus.Done }, model.Lanes.Select(lane => lane.Status));
+        model.BeginNewTask();
+        Assert.Equal(TaskStatus.Backlog, model.Lanes.First(lane => lane.Id == model.TaskDraft!.LaneId).Status);
     }
 
     [Fact]

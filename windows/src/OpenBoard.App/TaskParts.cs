@@ -162,6 +162,31 @@ public static class Parts
         button.Tip("Open the email in Outlook");
         button.Click += (_, _) =>
         {
+            if (Uri.TryCreate(OutlookDrop.Openable(link), UriKind.Absolute, out var uri)) _ = Windows.System.Launcher.LaunchUriAsync(uri);
+        };
+        return button;
+    }
+
+    /// A work item's issue key as a link that opens the issue in the outside tracker. A button, so
+    /// pressing it neither selects nor drags the card it sits on.
+    public static Button IssueLink(string issueKey, string link, double size = 11)
+    {
+        var text = Ui.Text(issueKey, size, FontWeights.Medium, Ui.AccentText);
+        text.TextDecorations = Windows.UI.Text.TextDecorations.Underline;
+        var button = new Button
+        {
+            Content = text,
+            Padding = new Thickness(0),
+            MinWidth = 0,
+            MinHeight = 0,
+            Background = Ui.Transparent,
+            BorderBrush = Ui.Transparent,
+            BorderThickness = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        button.Tip($"Open {issueKey} in the issue tracker");
+        button.Click += (_, _) =>
+        {
             if (Uri.TryCreate(link, UriKind.Absolute, out var uri)) _ = Windows.System.Launcher.LaunchUriAsync(uri);
         };
         return button;

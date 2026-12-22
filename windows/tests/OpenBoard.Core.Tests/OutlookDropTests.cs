@@ -4,6 +4,43 @@ using Xunit;
 
 namespace OpenBoard.Core.Tests;
 
+public class IssueTrackerTests
+{
+    [Fact]
+    public void AnIssueKeyOpensItsIssueUnderBrowse()
+    {
+        Assert.Equal("https://jira.example.com/browse/EVMP-1", IssueTracker.Link("https://jira.example.com", "EVMP-1"));
+        Assert.Equal("https://jira.example.com/browse/EVMP-1", IssueTracker.Link(" https://jira.example.com/ ", " EVMP-1 "));
+        Assert.Equal("https://example.com/jira/browse/A%20B%2F1", IssueTracker.Link("https://example.com/jira//", "A B/1"));
+    }
+
+    [Fact]
+    public void NoLinkWithoutAKeyOrAWebAddress()
+    {
+        Assert.Null(IssueTracker.Link("https://jira.example.com", ""));
+        Assert.Null(IssueTracker.Link("https://jira.example.com", null));
+        Assert.Null(IssueTracker.Link("", "EVMP-1"));
+        Assert.Null(IssueTracker.Link(null, "EVMP-1"));
+        Assert.Null(IssueTracker.Link("jira.example.com", "EVMP-1"));
+        Assert.Null(IssueTracker.Link("file:///C:/issues", "EVMP-1"));
+    }
+
+    [Fact]
+    public void TheModelReadsTheTrackerAddressFromSettings()
+    {
+        using var temp = new TempStore(seeded: true);
+        var settings = AppSettings.InMemory();
+        var model = temp.Model(settings);
+        model.Destination = Destination.Project(model.Projects[0].Id);
+        var task = model.Tasks[0] with { IssueKey = "EVMP-1" };
+        Assert.Null(model.IssueLinkOf(task));
+        settings.Set(SettingKey.IssueTrackerUrl, "https://jira.example.com");
+        Assert.Equal("https://jira.example.com/browse/EVMP-1", model.IssueLinkOf(task));
+        Assert.Null(model.IssueLinkOf(model.Tasks[0]));
+        Assert.Contains(SettingEntry.Matching("jira"), entry => entry.Id == SettingKey.IssueTrackerUrl);
+    }
+}
+
 public class OutlookDropTests
 {
     /// Chromium's custom-data pickle: payload size, pair count, then each text as a character
@@ -43,7 +80,7 @@ public class OutlookDropTests
         var email = Assert.Single(emails);
         Assert.Equal("Quarterly numbers", email.Subject);
         Assert.Equal("AAkALgAA/abc+def=", email.ItemId);
-        Assert.Equal("https://outlook.office.com/mail/deeplink/read/AAkALgAA%2Fabc%2Bdef%3D", email.Link);
+        Assert.Equal("https://outlook.cloud.microsoft/mail/deeplink/read/AAkALgAA%2Fabc%2Bdef%3D", email.Link);
         Assert.True(OutlookDrop.IsEmailLink(email.Link));
     }
 
@@ -102,8 +139,21 @@ public class OutlookDropTests
     public void APersonalMailboxOpensOnOutlookLive()
     {
         Assert.Equal("https://outlook.live.com/mail/deeplink/read/id", OutlookDrop.Link("id", "Outlook"));
-        Assert.Equal("https://outlook.office.com/mail/deeplink/read/id", OutlookDrop.Link("id", "office365"));
-        Assert.Equal("https://outlook.office.com/mail/deeplink/read/id", OutlookDrop.Link("id"));
+        Assert.Equal("https://outlook.cloud.microsoft/mail/deeplink/read/id", OutlookDrop.Link("id", "office365"));
+        Assert.Equal("https://outlook.cloud.microsoft/mail/deeplink/read/id", OutlookDrop.Link("id"));
+    }
+
+    [Fact]
+    public void LinksSavedWithTheOldWorkAddressOpenAtTheNewOne()
+    {
+        const string old = "https://outlook.office.com/mail/deeplink/read/AAkALgAA%2Fabc%2Bdef%3D";
+        Assert.True(OutlookDrop.IsEmailLink(old));
+        Assert.Equal("https://outlook.cloud.microsoft/mail/deeplink/read/AAkALgAA%2Fabc%2Bdef%3D", OutlookDrop.Openable(old));
+        const string current = "https://outlook.cloud.microsoft/mail/deeplink/read/id";
+        Assert.Equal(current, OutlookDrop.Openable(current));
+        Assert.Equal("https://outlook.live.com/mail/deeplink/read/id", OutlookDrop.Openable("https://outlook.live.com/mail/deeplink/read/id"));
+        Assert.Equal("https://example.com/a", OutlookDrop.Openable("https://example.com/a"));
+        Assert.Equal(@"C:\mail\message.eml", OutlookDrop.Openable(@"C:\mail\message.eml"));
     }
 
     [Fact]
@@ -114,8 +164,8 @@ public class OutlookDropTests
         Assert.False(OutlookDrop.IsEmailLink(""));
         Assert.False(OutlookDrop.IsEmailLink(@"C:\mail\message.eml"));
         Assert.False(OutlookDrop.IsEmailLink("https://example.com/mail/deeplink/read/id"));
-        Assert.False(OutlookDrop.IsEmailLink("http://outlook.office.com/mail/deeplink/read/id"));
-        Assert.False(OutlookDrop.IsEmailLink("https://outlook.office.com/mail/deeplink/read/"));
-        Assert.False(OutlookDrop.IsEmailLink("https://outlook.office.com/mail/inbox"));
+        Assert.False(OutlookDrop.IsEmailLink("http://outlook.cloud.microsoft/mail/deeplink/read/id"));
+        Assert.False(OutlookDrop.IsEmailLink("https://outlook.cloud.microsoft/mail/deeplink/read/"));
+        Assert.False(OutlookDrop.IsEmailLink("https://outlook.cloud.microsoft/mail/inbox"));
     }
 }

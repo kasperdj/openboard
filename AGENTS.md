@@ -8,6 +8,9 @@ shows in the app within a second, and each edit is kept in the task's History.
 
 - Projects have a key: `WEB`. Use it wherever a project is asked for (the name works too).
 - Tasks have an id: `WEB-12` (project key, dash, number). Ids never change.
+- A task can also carry an issue key from another tracker (`--issue-key EVMP-1`, `issue_key`). The
+  app shows it in place of the id; the command and the tools still take `WEB-12`, and search finds
+  a task by either.
 - Status is a lane. Use the lane name ("In Progress", "Review") or a status word:
   `backlog`, `todo`, `doing`, `done`. A project may have several lanes of one status.
 - Labels and modules are named per project. Unknown names are refused with the list of real ones;
@@ -30,7 +33,7 @@ openboard next [WEB] [--label Bug] [--module Launch] top open To Do item by prio
 openboard show WEB-12                               one item with notes and change history (each entry includes `actor`)
 openboard search "header bug" [--limit 20]          search every project
 openboard add WEB "Title" [--notes …] [--status todo] [--priority high] [--type bug]
-              [--commit-id abc1234]
+              [--commit-id abc1234] [--issue-key EL-995]
               [--due 2026-12-01] [--label Bug] [--label Design] [--module Launch] [--top]
 openboard label-add WEB "Perf" [--color orange]     create a label in a project
 openboard module-add WEB "Checkout" [--description …] create a module in a project
@@ -45,7 +48,7 @@ openboard lane-edit WEB Review [--name …] [--status …] [--index N]
                                                     tasks in it follow a new status
 openboard edit WEB-12 [--title …] [--notes …] [--append-notes …] [--status doing]
               [--priority …] [--type …] [--due 2026-12-01 | --no-due]
-              [--commit-id abc1234 | --no-commit-id]
+              [--commit-id abc1234 | --no-commit-id] [--issue-key EL-995 | --no-issue-key]
               [--label …]… [--add-label …] [--remove-label …] [--module … | --no-module]
               [--agent-session blocked | working --agent claude --claim KEY]
 openboard claim WEB-12 --agent claude [--force]     take it before you start: moves it to In Progress;
@@ -217,6 +220,9 @@ removed from this repository; Windows is the only supported platform.
 - `core/src/ffi.rs` is a small C ABI over `ProjectStore`: `ob_store_open`, `ob_store_call(handle, method, args_json)`, `ob_string_free`, `ob_store_close`, plus `ob_default_store_path`, `ob_guide`. Every call takes and returns JSON (`{"ok":…}` or `{"error":{"kind","message"}}`), so the bridge is one function and the rules stay in Rust. A new store method gets a case there and a Rust test.
 - `windows/src/OpenBoard.Core/` (net8.0, no UI): `Native.cs` (LibraryImport and a SafeHandle), `ProjectStore.cs` (typed calls), `Models.cs`, and the app's logic: `AppModel.cs` (state, presentations, every action), `Settings.cs` (a JSON file beside the store), `Markdown.cs` (the Live Preview styler and syntax colors), `PaletteCommands.cs`, `Backups.cs`, `SeedData.cs`, `AppIconArt.cs` (the 10 icon styles). `windows/tests/OpenBoard.Core.Tests` (xunit) runs it against the real Rust DLL.
 - `windows/src/OpenBoard.App/` is the WinUI app, built in C# with no XAML files. Run every `dotnet` command from `windows/`: `windows/global.json` pins the SDK, and dotnet looks for it only in the current folder and its parents. It is unpackaged and self-contained. `MainWindow.cs` (Mica, a tall title bar with the menu bar and search box, the sidebar, the page card, the task panel) rebuilds views from the model a frame at a time; views that hold a focused text field don't rebuild under it. `Commands.cs` is the one table of commands: the menu bar and the keyboard accelerators come from it. `Presenter.cs` shows the model's one open dialog. Colors are Fluent tokens per theme in `Ui.cs`; follow Windows controls and the system accent.
+- Issue keys: a task's `issue_key` (core field, migration `add_task_issue_key`, export format 15) is what `AppModel.Identifier` shows when it's set. `IssueTracker.cs` makes the link to the issue from Settings › General › External issue tracker URL (`<address>/browse/<key>`); the card's key and the task panel's open button use it. The bridge keeps a stored key when an older client saves a task without the field.
+- Lanes and new work items: the core gives every new project Backlog, To Do, In Progress, and Done, and its tests and the seed data rely on that. A project made in the app has no To Do lane: `AppModel.CreateDraftProject` deletes it while it's empty (`RemoveToDoLanes`). `BeginNewTask` without a lane starts in the Backlog.
+- Emails: `OutlookDrop.cs` reads a message dragged from the new Outlook (Chromium custom data, undocumented) and makes its link on `outlook.cloud.microsoft`; the old `outlook.office.com` address drops the path on its sign-in redirect, so stored links are rewritten when opened (`Openable`). `BoardView` is the drop target; the link is an evidence item link.
 - AutomationIds (`.Id("…")`) name everything the UI tests touch. `windows/tests/ui/run.ps1` drives the published app with the WinApp CLI (`winapp ui …`) in a light and a dark run against a seeded store in `%TEMP%` (`APP_STORE`, `APP_SEED=1`, `APP_SET=key=value,…`, `APP_PICK_FILE` instead of a file picker), checks the store through `openboard.exe`, and saves a screenshot of every screen.
 - CI (`.github/workflows/windows.yml`) builds the core for x64 and ARM64, runs the Rust and C# tests, publishes `OpenBoard-windows-x64` and `-arm64`, runs the UI tests, and uploads the screenshots and zips; `.github/workflows/release.yml` creates a `v*` tag's release with the zips attached.
 - WSL: there is no Linux build. Invoke the Windows `bin\openboard.exe` through WSL interop (e.g. `claude mcp add openboard -- /mnt/c/path/to/OpenBoard/bin/openboard.exe mcp`); SQLite WAL mode is not safe across `/mnt/c/...`, so never point another build of the core at the Windows store from inside WSL.

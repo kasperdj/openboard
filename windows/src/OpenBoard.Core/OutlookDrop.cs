@@ -21,7 +21,11 @@ public static class OutlookDrop
     /// The clipboard format name Chromium registers for custom drag data.
     public const string Format = "Chromium Web Custom MIME Data Format";
 
-    private const string WorkHost = "outlook.office.com";
+    // Outlook on the web for work and school accounts. Its old address, outlook.office.com, still
+    // answers but sends the browser to the new one by way of a sign-in page that drops the path, so
+    // a link there opens the inbox, not the message.
+    private const string WorkHost = "outlook.cloud.microsoft";
+    private const string OldWorkHost = "outlook.office.com";
     private const string PersonalHost = "outlook.live.com";
     private const string ReadPath = "/mail/deeplink/read/";
     private const int MaxPairs = 64;
@@ -36,7 +40,7 @@ public static class OutlookDrop
     }
 
     /// The address that opens an email in Outlook on the web. A work or school mailbox
-    /// (`Office365`, and the default when the drag doesn't say) is on outlook.office.com; any other
+    /// (`Office365`, and the default when the drag doesn't say) is on outlook.cloud.microsoft; any other
     /// provider is taken to be a personal one on outlook.live.com.
     public static string Link(string itemId, string? mailboxProvider = null)
     {
@@ -44,13 +48,24 @@ public static class OutlookDrop
         return $"https://{(work ? WorkHost : PersonalHost)}{ReadPath}{Uri.EscapeDataString(itemId)}";
     }
 
-    /// Whether a link's target is one `Link` made, so the app can show it as an email.
+    /// Whether a link's target is one `Link` made (now, or with the old work address), so the app
+    /// can show it as an email.
     public static bool IsEmailLink(string? target) =>
         Uri.TryCreate(target, UriKind.Absolute, out var uri)
         && uri.Scheme == Uri.UriSchemeHttps
-        && (uri.Host.Equals(WorkHost, StringComparison.OrdinalIgnoreCase) || uri.Host.Equals(PersonalHost, StringComparison.OrdinalIgnoreCase))
+        && (IsHost(uri, WorkHost) || IsHost(uri, OldWorkHost) || IsHost(uri, PersonalHost))
         && uri.AbsolutePath.StartsWith(ReadPath, StringComparison.OrdinalIgnoreCase)
         && uri.AbsolutePath.Length > ReadPath.Length;
+
+    /// The address to open for a stored email link: links saved with the old work address go to the
+    /// new one, where they open the message. Anything else comes back as it is.
+    public static string Openable(string link)
+    {
+        if (!IsEmailLink(link) || !Uri.TryCreate(link, UriKind.Absolute, out var uri) || !IsHost(uri, OldWorkHost)) return link;
+        return new UriBuilder(uri) { Host = WorkHost }.Uri.AbsoluteUri;
+    }
+
+    private static bool IsHost(Uri uri, string host) => uri.Host.Equals(host, StringComparison.OrdinalIgnoreCase);
 
     /// A work item title from an email subject: one line, trimmed, never empty.
     public static string Title(string? subject)

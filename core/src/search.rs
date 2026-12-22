@@ -33,6 +33,7 @@ struct IndexedProject {
 struct IndexedTask {
     task: TaskItem,
     id: String,
+    issue_key: String,
     title: String,
     notes: String,
     labels: Vec<String>,
@@ -106,6 +107,7 @@ impl IndexedProject {
             .into_iter()
             .map(|task| IndexedTask {
                 id: format!("{key}-{}", task.number),
+                issue_key: task.issue_key.to_lowercase(),
                 title: task.title.to_lowercase(),
                 notes: task.notes.to_lowercase(),
                 labels: task.label_ids.iter().filter_map(|id| labels.get(id).cloned()).collect(),
@@ -130,10 +132,12 @@ impl IndexedTask {
         let mut hits_task = false;
         for word in words {
             let word = word.as_str();
-            let hit = if self.id == word {
+            let hit = if self.id == word || (!self.issue_key.is_empty() && self.issue_key == word) {
                 100
-            } else if self.id.starts_with(word) && word.contains('-') {
+            } else if (self.id.starts_with(word) || self.issue_key.starts_with(word)) && word.contains('-') {
                 80
+            } else if self.issue_key.contains(word) {
+                60
             } else if self.title.starts_with(word) {
                 40
             } else if self.title.split(|c: char| !c.is_alphanumeric()).any(|part| part.starts_with(word)) {
