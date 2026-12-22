@@ -22,6 +22,7 @@ public sealed class TaskPanel
     private readonly TextBlock breadcrumb = Ui.Caption("");
     private readonly FontIcon breadcrumbChevron = Ui.Icon("", 9, Ui.TextTertiary);
     private readonly TextBlock identifier = Ui.Text("", 12, FontWeights.SemiBold, null).Id("panel-id");
+    private Button openIssue = null!;
     private readonly TextBlock notesHeading = Ui.BodyStrong("Notes");
     private readonly List<FontIcon> propertyIcons = new();
     private readonly List<TextBlock> propertyLabels = new();
@@ -149,8 +150,16 @@ public sealed class TaskPanel
             Clipboard.SetContent(package);
         }, 11).Id("panel-copy-id");
 
+        openIssue = Ui.IconButton("\uE8A7", "Open in the issue tracker", () =>
+        {
+            if (Model.SelectedTask is { } task && Model.IssueLinkOf(task) is { } link && Uri.TryCreate(link, UriKind.Absolute, out var uri))
+            {
+                _ = Launcher.LaunchUriAsync(uri);
+            }
+        }, 11).Id("panel-open-issue");
+
         var head = Ui.Column(6,
-            Ui.Columns("*,auto", Ui.Row(6, breadcrumb, breadcrumbChevron, identifier), copy),
+            Ui.Columns("*,auto", Ui.Row(6, breadcrumb, breadcrumbChevron, identifier), Ui.Row(0, openIssue, copy)),
             Ui.Columns("*,auto", title, saveTitle));
         var properties = Ui.Column(6,
             Property("Status", "", status),
@@ -286,6 +295,7 @@ public sealed class TaskPanel
             breadcrumb.Text = Model.ProjectOf(task)?.Name ?? "";
             breadcrumb.Foreground = Ui.TextSecondary;
             identifier.Text = Model.Identifier(task);
+            openIssue.Visibility = Model.IssueLinkOf(task) is null ? Visibility.Collapsed : Visibility.Visible;
             identifier.Foreground = Ui.TextPrimary;
             if (isNew || (!TitleUnsaved() && title.FocusState == FocusState.Unfocused))
             {
@@ -396,11 +406,15 @@ public sealed class TaskPanel
                 (LinkKind.Relates, _) => "Relates to",
                 _ => "Evidence",
             };
+            var isEmail = link.Kind == LinkKind.Evidence && OutlookDrop.IsEmailLink(link.TargetRef);
+            if (isEmail) badge = "Email";
             var otherId = outgoing ? link.TargetItem : link.SourceItem;
             var targetTask = link.Kind == LinkKind.Evidence || string.IsNullOrEmpty(otherId)
                 ? null
                 : Model.FindTaskById(otherId);
-            var labelText = link.Kind == LinkKind.Evidence
+            var labelText = isEmail
+                ? "Open in Outlook"
+                : link.Kind == LinkKind.Evidence
                 ? link.TargetRef ?? ""
                 : targetTask is not null
                     ? $"{Model.Identifier(targetTask)} · {targetTask.Title}"
@@ -422,7 +436,7 @@ public sealed class TaskPanel
             {
                 if (targetTask is not null) Model.Open(targetTask);
                 else if (!string.IsNullOrWhiteSpace(targetRef)
-                    && Uri.TryCreate(targetRef, UriKind.Absolute, out var uri)
+                    && Uri.TryCreate(OutlookDrop.Openable(targetRef), UriKind.Absolute, out var uri)
                     && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
                 {
                     _ = Launcher.LaunchUriAsync(uri);

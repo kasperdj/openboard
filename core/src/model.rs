@@ -300,6 +300,10 @@ pub struct TaskItem {
     /// Per-project sequence number, shown as `KEY-number`. Never reused.
     #[serde(default)]
     pub number: i64,
+    /// The item's key in another tracker, like `EL-995`. The apps show it in place of `KEY-number`
+    /// when it's set; the command still takes `KEY-number`. Empty when the item has none.
+    #[serde(default)]
+    pub issue_key: String,
     pub title: String,
     #[serde(default)]
     pub notes: String,
@@ -662,6 +666,21 @@ pub(crate) fn required_text(value: &str, field: &str) -> Result<String, CoreErro
     }
     Ok(trimmed.to_string())
 }
+
+/// An issue key as stored: trimmed, one line, at most `MAX_ISSUE_KEY_LENGTH` characters. Empty
+/// means the item has none.
+pub(crate) fn normalized_issue_key(value: &str) -> Result<String, CoreError> {
+    let key = value.trim();
+    if key.chars().any(char::is_control) {
+        return Err(CoreError::invalid("An issue key is one line of text."));
+    }
+    if key.chars().count() > MAX_ISSUE_KEY_LENGTH {
+        return Err(CoreError::invalid(format!("An issue key has at most {MAX_ISSUE_KEY_LENGTH} characters.")));
+    }
+    Ok(key.to_string())
+}
+
+pub(crate) const MAX_ISSUE_KEY_LENGTH: usize = 40;
 
 pub(crate) fn validate_commit_metadata(id: Option<&str>, date: Option<&str>) -> Result<(), CoreError> {
     match (id, date) {

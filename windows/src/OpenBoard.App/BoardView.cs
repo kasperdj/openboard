@@ -9,7 +9,9 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using OpenBoard.Core;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
+using Windows.Storage.Streams;
 using Windows.System;
 
 namespace OpenBoard.App;
@@ -86,6 +88,9 @@ public sealed class BoardView
         root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) => MoveDrag(e)), true);
         root.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) => Release(e)), true);
         root.PointerCaptureLost += (_, e) => CaptureLost(e);
+        root.AllowDrop = true;
+        root.DragOver += (_, e) => EmailDragOver(e);
+        root.Drop += async (_, e) => await EmailDrop(e);
         root.Tapped += (_, e) =>
         {
             if (ReferenceEquals(e.OriginalSource, root) || ReferenceEquals(e.OriginalSource, lanesPanel) || ReferenceEquals(e.OriginalSource, scroll)) Model.SelectedTaskId = null;
@@ -108,6 +113,104 @@ public sealed class BoardView
     }
 
     private DoneDisplay DoneMode => Settings.Choice(SettingKey.DoneDisplay, DoneDisplay.Expanded);
+
+    // Emails dragged from the new Outlook for Windows become work items in the lane they land on
+    // (the project's first lane when dropped beside the lanes). Outlook hands over the subject and
+    // the email's id, no file; OutlookDrop reads them and makes the link that opens the email.
+    private Lane? EmailDropLane(DragEventArgs e)
+    {
+        foreach (var view in laneViews.Values)
+        {
+            if (IsOver(view.Column, e)) return view.Lane;
+        }
+        foreach (var cell in swimlaneCells)
+        {
+            if (IsOver(cell.Cell, e)) return cell.Lane;
+        }
+        return Model.Lanes.Count > 0 ? Model.Lanes[0] : null;
+    }
+
+    private static bool IsOver(FrameworkElement element, DragEventArgs e)
+    {
+        try
+        {
+            var point = e.GetPosition(element);
+            return point.X >= 0 && point.Y >= 0 && point.X <= element.ActualWidth && point.Y <= element.ActualHeight;
+        }
+        catch (ArgumentException)
+        {
+            // A cached lane that isn't on screen has no position.
+            return false;
+        }
+    }
+
+    private void EmailDragOver(DragEventArgs e)
+    {
+        if (!e.DataView.Contains(OutlookDrop.Format) || EmailDropLane(e) is not { } lane) return;
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = $"Add to {lane.Name}";
+        e.DragUIOverride.IsCaptionVisible = true;
+        e.Handled = true;
+    }
+
+    private async Task EmailDrop(DragEventArgs e)
+    {
+        if (!e.DataView.Contains(OutlookDrop.Format) || EmailDropLane(e) is not { } lane) return;
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.Handled = true;
+        var deferral = e.GetDeferral();
+        try
+        {
+            var emails = OutlookDrop.Parse(await DragBytes(e.DataView, OutlookDrop.Format));
+            if (emails.Count == 0) Model.ErrorMessage = "OpenBoard couldn't read an email from what was dropped. Drag a message from the Outlook message list.";
+            else Model.AddTasksFromEmails(emails, lane);
+        }
+        catch (Exception error)
+        {
+            Model.ErrorMessage = $"The email couldn't be added: {error.Message}";
+        }
+        finally
+        {
+            deferral.Complete();
+        }
+    }
+
+    /// A drag's data in one format, however the system hands it over; empty when it has none.
+    private static async Task<byte[]> DragBytes(DataPackageView view, string format)
+    {
+        const uint Limit = 4 * 1024 * 1024;
+        var data = await view.GetDataAsync(format);
+        switch (data)
+        {
+            case byte[] bytes:
+                return bytes;
+            case IBuffer buffer:
+            {
+                var copy = new byte[Math.Min(buffer.Length, Limit)];
+                using var reader = DataReader.FromBuffer(buffer);
+                reader.ReadBytes(copy);
+                return copy;
+            }
+            case IRandomAccessStream stream:
+                return await StreamBytes(stream, Limit);
+            case IRandomAccessStreamReference reference:
+            {
+                using var opened = await reference.OpenReadAsync();
+                return await StreamBytes(opened, Limit);
+            }
+            default:
+                return Array.Empty<byte>();
+        }
+    }
+
+    private static async Task<byte[]> StreamBytes(IRandomAccessStream stream, uint limit)
+    {
+        using var reader = new DataReader(stream.GetInputStreamAt(0));
+        var loaded = await reader.LoadAsync((uint)Math.Min(stream.Size, limit));
+        var bytes = new byte[loaded];
+        reader.ReadBytes(bytes);
+        return bytes;
+    }
 
     private bool IsLaneCollapsed(Lane lane) => lane.Status == TaskStatus.Done && DoneMode == DoneDisplay.Collapsed;
 
@@ -424,12 +527,14 @@ public sealed class BoardView
             .Append(Settings.Bool(SettingKey.ShowModule)).Append(Ui.IsDark).Append('|').Append(Ui.AccentColor)
             .Append('|').Append(adding).Append('|').Append(onTop).Append('|').Append(hidden)
             .Append('|').Append(Model.HasActiveFilters).Append('|').Append(Model.RenamingTaskId)
-            .Append('|').Append(Model.SelectedTaskId).Append('|').Append(tasks.Count).Append(':');
+            .Append('|').Append(Model.SelectedTaskId).Append('|').Append(Settings.String(SettingKey.IssueTrackerUrl))
+            .Append('|').Append(tasks.Count).Append(':');
         foreach (var task in tasks)
         {
-            sb.Append(task.Id).Append(':').Append(task.Title).Append(':').Append(task.Kind).Append(':')
+            sb.Append(task.Id).Append(':').Append(task.IssueKey).Append(':').Append(task.Title).Append(':').Append(task.Kind).Append(':')
                 .Append(task.Priority).Append(':').Append(task.DueDate).Append(':').Append(task.ModuleId).Append(':')
-                .Append(task.Agent).Append(':').Append(task.AgentSession).Append(':').Append(Model.IsBlocked(task.Id)).Append(':');
+                .Append(task.Agent).Append(':').Append(task.AgentSession).Append(':').Append(Model.IsBlocked(task.Id)).Append(':')
+                .Append(Model.EmailLinkOf(task.Id) is not null).Append(':');
             foreach (var labelId in task.LabelIds) sb.Append(labelId).Append(',');
             sb.Append(';');
         }
@@ -1141,13 +1246,17 @@ public sealed class BoardView
         var showsModule = Settings.Bool(SettingKey.ShowModule) && module is not null;
         var isBlocked = Model.IsBlocked(task.Id);
         var isDone = task.Status == TaskStatus.Done;
+        var emailLink = isGhost || preview ? null : Model.EmailLinkOf(task.Id);
+        var issueLink = isGhost || preview ? null : Model.IssueLinkOf(task);
 
         var column = new StackPanel { Spacing = density.Spacing() };
         var showsId = Settings.Bool(SettingKey.ShowTaskId);
         if (showsId || showsPriority)
         {
             var left = showsId
-                ? (UIElement)Ui.Row(5, Parts.KindIcon(task.Kind, 12), Ui.Text(Model.Identifier(task), 11, FontWeights.Medium, Ui.TextTertiary))
+                ? (UIElement)Ui.Row(5, Parts.KindIcon(task.Kind, 12), issueLink is null
+                    ? (UIElement)Ui.Text(Model.Identifier(task), 11, FontWeights.Medium, Ui.TextTertiary)
+                    : Parts.IssueLink(task.IssueKey, issueLink).Id($"issue-{task.IssueKey}", "Open in the issue tracker"))
                 : new Grid();
             var right = showsPriority ? Parts.PriorityIcon(task.Priority, 12, isDone) : null;
             column.Children.Add(Ui.Columns("*,auto", left, right));
@@ -1179,7 +1288,7 @@ public sealed class BoardView
             }
             column.Children.Add(title);
         }
-        if (isBlocked || showsDue || showsLabels || showsModule || task.AgentSession.Holds())
+        if (isBlocked || showsDue || showsLabels || showsModule || task.AgentSession.Holds() || emailLink is not null)
         {
             var chips = new FlowPanel { Spacing = 4 };
             if (isBlocked) chips.Children.Add(Parts.BlockedChip());
@@ -1197,6 +1306,7 @@ public sealed class BoardView
             if (showsModule && module is not null) chips.Children.Add(Parts.Chip(Ui.Icon("", 10.5, Ui.TextSecondary), module.Name, tip: $"Module: {module.Name}", maxTextWidth: 140));
             if (showsDue && task.DueDate is { } due) chips.Children.Add(Parts.DueChip(due, isDone));
             if (task.AgentSession.Holds()) chips.Children.Add(Parts.AgentChip(task));
+            if (emailLink is not null) chips.Children.Add(Parts.EmailButton(emailLink).Id($"email-{Model.Identifier(task)}", "Open email"));
             column.Children.Add(chips);
         }
 

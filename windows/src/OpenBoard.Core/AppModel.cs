@@ -39,6 +39,7 @@ public sealed record TaskDraft
     public Guid Id { get; init; } = Guid.NewGuid();
     public string ProjectId { get; set; } = "";
     public string LaneId { get; set; } = "";
+    public string IssueKey { get; set; } = "";
     public string Title { get; set; } = "";
     public string Notes { get; set; } = "";
     public TaskKind Kind { get; set; } = TaskKind.Task;
@@ -50,7 +51,7 @@ public sealed record TaskDraft
 
     public static TaskDraft Editing(TaskItem task) => new()
     {
-        ProjectId = task.ProjectId, LaneId = task.LaneId, Title = task.Title, Notes = task.Notes, Kind = task.Kind,
+        ProjectId = task.ProjectId, LaneId = task.LaneId, IssueKey = task.IssueKey, Title = task.Title, Notes = task.Notes, Kind = task.Kind,
         Priority = task.Priority, LabelIds = task.LabelIds.ToHashSet(), DueDate = task.DueDate, ModuleId = task.ModuleId,
         EditingTaskId = task.Id,
     };
@@ -111,6 +112,7 @@ public sealed class AppModel : INotifyPropertyChanged
     private Dictionary<string, IReadOnlyList<Module>> cachedModulesByProject = new(StringComparer.Ordinal);
     private Dictionary<string, List<Pin>> pinsByProject = new();
     private HashSet<string> blockedTaskIds = new();
+    private Dictionary<string, string> emailLinks = new(StringComparer.Ordinal);
     private string? lastSpaceId;
     private long seenDataVersion;
 
@@ -256,7 +258,13 @@ public sealed class AppModel : INotifyPropertyChanged
 
     public Project? ProjectWithId(string id) => id == DraftId ? ProjectDraft : projectsById.TryGetValue(id, out var project) ? project : null;
 
-    public string Identifier(TaskItem task) => $"{ProjectOf(task)?.Key ?? ""}-{task.Number}";
+    /// What the app calls a work item: its issue key when it has one, else `KEY-number`.
+    public string Identifier(TaskItem task) =>
+        task.IssueKey.Length > 0 ? task.IssueKey : $"{ProjectOf(task)?.Key ?? ""}-{task.Number}";
+
+    /// Where a work item's issue key leads in the outside issue tracker; null without a key or
+    /// without a tracker address in Settings.
+    public string? IssueLinkOf(TaskItem task) => IssueTracker.Link(Settings.String(SettingKey.IssueTrackerUrl), task.IssueKey);
 
     public IReadOnlyList<Lane> LanesFor(string projectId) =>
         projectId == SelectedProject?.Id ? Lanes : Attempt(() => Store.Lanes(projectId)) ?? new List<Lane>();
@@ -320,6 +328,22 @@ public sealed class AppModel : INotifyPropertyChanged
     }
 
     public bool IsBlocked(string taskId) => blockedTaskIds.Contains(taskId);
+
+    /// The link that opens the email a work item was made from, when it was dropped from Outlook.
+    public string? EmailLinkOf(string taskId) => emailLinks.TryGetValue(taskId, out var link) ? link : null;
+
+    private void ReloadEmailLinks()
+    {
+        var found = new Dictionary<string, string>(StringComparer.Ordinal);
+        List<ItemLink> links;
+        try { links = Store.ItemLinks(); }
+        catch (CoreException) { links = new List<ItemLink>(); }
+        foreach (var link in links)
+        {
+            if (link.Kind == LinkKind.Evidence && link.TargetRef is { } target && OutlookDrop.IsEmailLink(target)) found.TryAdd(link.SourceItem, target);
+        }
+        emailLinks = found;
+    }
 
     public List<ItemLink> LinksFor(string taskId)
     {
@@ -458,6 +482,7 @@ public sealed class AppModel : INotifyPropertyChanged
         if (ModuleFilter is { } module && !modulesById.ContainsKey(module)) ModuleFilter = null;
         tasksByLane = Tasks.GroupBy(task => task.LaneId).ToDictionary(group => group.Key, group => group.ToList());
         blockedTaskIds = (Attempt(() => Store.BlockedTaskIds(destination.ProjectId)) ?? new List<string>()).ToHashSet();
+        ReloadEmailLinks();
         if (selectedTaskId is { } selected && Tasks.All(task => task.Id != selected)) SelectedTaskId = null;
         Changed(nameof(Tasks));
         Changed(nameof(SelectedTask));
@@ -890,6 +915,7 @@ public sealed class AppModel : INotifyPropertyChanged
             ThemeIntensity = draft.ThemeIntensity, ThemeGrain = draft.ThemeGrain,
         };
         if (Attempt(() => Store.CreateProjectFrom(draftProject)) is not { } project) return false;
+        RemoveToDoLanes(project.Id);
         ThemeEditorProjectId = null;
         Pager.FinishPending(this);
         Pager.Hold(null);
@@ -898,6 +924,23 @@ public sealed class AppModel : INotifyPropertyChanged
         Destination = Destination.Project(project.Id);
         ProjectTab = ProjectTab.Overview;
         return true;
+    }
+
+    /// A project made in the app has no To Do lane: work waits in the Backlog and moves straight to
+    /// In Progress. The core gives every new project one, so it is taken out here while it is
+    /// empty. A lane of that kind can still be added from the board.
+    private void RemoveToDoLanes(string projectId)
+    {
+        try
+        {
+            var lanes = Store.Lanes(projectId);
+            if (lanes.FirstOrDefault(lane => lane.Status == TaskStatus.Backlog) is not { } backlog) return;
+            foreach (var lane in lanes.Where(lane => lane.Status == TaskStatus.Todo)) Store.DeleteLane(lane.Id, backlog.Id);
+        }
+        catch (CoreException)
+        {
+            // The project is made either way; the lane can be deleted from its menu on the board.
+        }
     }
 
     public void CancelNewProject()
@@ -1150,7 +1193,7 @@ public sealed class AppModel : INotifyPropertyChanged
         }
         var projectLanes = LanesFor(projectId);
         var target = (lane is not null ? projectLanes.FirstOrDefault(item => item.Id == lane.Id) : null)
-            ?? projectLanes.FirstOrDefault(item => item.Status == TaskStatus.Todo)
+            ?? projectLanes.FirstOrDefault(item => item.Status == TaskStatus.Backlog)
             ?? projectLanes.FirstOrDefault();
         if (target is null) return;
         AddingTaskInLaneId = null;
@@ -1178,7 +1221,8 @@ public sealed class AppModel : INotifyPropertyChanged
         if (Attempt(() => Store.CreateTask(draft.LaneId, draft.Title, NewTasksGoOnTop)) is not { } task) return false;
         var edited = task with
         {
-            Notes = draft.Notes, Kind = draft.Kind, Priority = draft.Priority, DueDate = draft.DueDate, ModuleId = draft.ModuleId,
+            IssueKey = draft.IssueKey.Trim(), Notes = draft.Notes, Kind = draft.Kind, Priority = draft.Priority,
+            DueDate = draft.DueDate, ModuleId = draft.ModuleId,
         };
         Attempt(() => Store.UpdateTask(edited));
         if (draft.LabelIds.Count > 0) Attempt(() => Store.SetTaskLabels(task.Id, draft.LabelIds));
@@ -1195,8 +1239,8 @@ public sealed class AppModel : INotifyPropertyChanged
         if (title.Length == 0) return false;
         Save(task with
         {
-            Title = title, Notes = draft.Notes, Kind = draft.Kind, Priority = draft.Priority, DueDate = draft.DueDate,
-            ModuleId = draft.ModuleId,
+            Title = title, IssueKey = draft.IssueKey.Trim(), Notes = draft.Notes, Kind = draft.Kind, Priority = draft.Priority,
+            DueDate = draft.DueDate, ModuleId = draft.ModuleId,
         });
         if (!task.LabelIds.ToHashSet().SetEquals(draft.LabelIds)) Attempt(() => Store.SetTaskLabels(id, draft.LabelIds));
         if (draft.LaneId != task.LaneId && LanesFor(task.ProjectId).FirstOrDefault(lane => lane.Id == draft.LaneId) is { } target)
@@ -1218,6 +1262,27 @@ public sealed class AppModel : INotifyPropertyChanged
         if (lane.ProjectId == SelectedProject?.Id) InsertLocally(task, atTop);
         else ReloadTasks();
         return true;
+    }
+
+    /// Makes a work item in `lane` for each email dropped from Outlook, titled by its subject and
+    /// linked to the email, and selects the last one. Returns how many were made.
+    public int AddTasksFromEmails(IReadOnlyList<DroppedEmail> emails, Lane lane)
+    {
+        var atTop = NewTasksGoOnTop;
+        var added = 0;
+        string? lastId = null;
+        foreach (var email in emails)
+        {
+            if (Attempt(() => Store.CreateTask(lane.Id, OutlookDrop.Title(email.Subject), atTop)) is not { } task) break;
+            if (ModuleFilter is { } module) _ = Attempt(() => Store.UpdateTask(task with { ModuleId = module }));
+            _ = Attempt(() => Store.CreateItemLink(task.Id, LinkKind.Evidence, null, email.Link));
+            lastId = task.Id;
+            added++;
+        }
+        if (added == 0) return 0;
+        ReloadTasks();
+        if (lane.ProjectId == SelectedProject?.Id && lastId is not null) SelectedTaskId = lastId;
+        return added;
     }
 
     public void MoveTask(string taskId, Lane lane, int index)

@@ -41,6 +41,7 @@ public static class SettingKey
     public const string PageCornerRadius = "pageCornerRadius";
     public const string PageFrameInFullScreen = "pageFrameInFullScreen";
     public const string WindowBounds = "windowBounds";
+    public const string IssueTrackerUrl = "issueTrackerUrl";
 }
 
 public static class Sidebar
@@ -102,6 +103,7 @@ public sealed class AppSettings
         [SettingKey.LaunchPage] = "lastProject",
         [SettingKey.NewTaskPosition] = "bottom",
         [SettingKey.ConfirmDeletes] = true,
+        [SettingKey.IssueTrackerUrl] = "",
         [SettingKey.AutomaticBackups] = true,
         [SettingKey.SwipeBetweenProjects] = true,
         [SettingKey.ThemeTint] = "window",

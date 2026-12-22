@@ -192,7 +192,7 @@ foreach ($theme in @('light', 'dark')) {
         $statusVal = Ui get-property 'sheet-status' --property Name
         if ($statusVal -notmatch 'In Progress') { throw "expected In Progress in sheet-status, got: $statusVal" }
         $focused = Ui get-focused
-        if ($focused -notmatch 'sheet-title|sheettitle') { throw "expected sheet-title focused, got: $focused" }
+        if ($focused -notmatch 'sheet-issue-key|sheetissuekey') { throw "expected sheet-issue-key focused, got: $focused" }
         Keys 'esc'
         Gone 'task-sheet'
         if (@(Agent tasks WEB --all).Count -ne $beforeCancel) { throw 'canceling TaskSheet wrote a task' }

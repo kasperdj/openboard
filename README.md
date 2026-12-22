@@ -20,13 +20,20 @@ OpenBoard runs on Windows only. The macOS and Linux apps have been removed from 
 
 ## Features
 
-- **Kanban or List.** Backlog as the first column, your own lanes after it. Drag a card and the
-lane makes room; Ctrl ] and Ctrl [ move it a lane, Ctrl Enter marks it done.
+- **Kanban or List.** Backlog as the first column, your own lanes after it; a new project starts
+with Backlog, In Progress, and Done. Drag a card and the lane makes room; Ctrl ] and Ctrl [ move it a lane, Ctrl Enter marks it done.
 - **Work items** with ids like `WEB-12`, four types, five priorities, colored labels, due dates,
 modules, and notes. Click a title to rename it in place (Ctrl Shift R).
+- **Issue keys.** Give a work item the key it has in another tracker, like `EVMP-1`, and the app
+shows that in place of its own id. With the tracker's address in Settings › General
+(`https://jira.example.com`), the key is a link that opens `https://jira.example.com/browse/EVMP-1`.
 - **Task panel** beside the board with Details and **History**: every change to a work item, one
 entry per change, what it was and what it became, with the time.
 - **Links between work items** (Ctrl L).
+- **Emails as work items.** Drag a message from the new Outlook for Windows onto a lane of the
+board: it becomes a work item titled by its subject, with an Email button on the card and a link in
+the task panel that open the message in Outlook on the web. Only the subject and a link are kept,
+not the message itself. New work items from the Add work item button start in the Backlog.
 - **Projects as spaces.** The sidebar shows one project at a time: Overview, Work items, Modules,
 and Labels, then pins and folding sections. Ctrl Alt → and Ctrl Alt ← change project, Alt 1 to
 Alt 9 go straight to one, and the window takes its colors.

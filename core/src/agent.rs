@@ -108,6 +108,7 @@ pub const TOOLS: &[Tool] = &[
                 "properties": {
                     "project": { "type": "string", "description": "Project key, like WEB" },
                     "title": { "type": "string" },
+                    "issue_key": { "type": "string", "description": "The item's key in another tracker, like EL-995; the app shows it in place of the id; empty clears" },
                     "notes": { "type": "string" },
                     "status": { "type": "string", "description": "Lane name or status: backlog, todo, doing, done" },
                     "priority": { "type": "string", "enum": ["none", "low", "medium", "high", "urgent"] },
@@ -196,6 +197,7 @@ pub const TOOLS: &[Tool] = &[
                 "properties": {
                     "id": { "type": "string", "description": "Task id, like WEB-12" },
                     "title": { "type": "string" },
+                    "issue_key": { "type": "string", "description": "The item's key in another tracker, like EL-995; the app shows it in place of the id; empty clears" },
                     "notes": { "type": "string" },
                     "append_notes": { "type": "string" },
                     "status": { "type": "string", "description": "Lane name or status: backlog, todo, doing, done" },
@@ -518,6 +520,7 @@ impl Context {
         let mut value = json!({
             "id": format!("{}-{}", self.project.key, task.number),
             "title": task.title,
+            "issue_key": task.issue_key,
             "status": lane.map(|lane| lane.status.as_str()).unwrap_or(task.status.as_str()),
             "lane": lane.map(|lane| lane.name.as_str()).unwrap_or(""),
             "type": task.kind.as_str(),
@@ -992,6 +995,7 @@ struct PreparedTask {
     lane_id: String,
     title: String,
     notes: String,
+    issue_key: String,
     priority: Option<Priority>,
     kind: Option<TaskKind>,
     due_date: Option<String>,
@@ -1018,6 +1022,7 @@ fn prepare_task(store: &ProjectStore, context: &Context, args: &Args) -> Result<
         crate::model::validate_date(due)?;
     }
 
+    let issue_key = crate::model::normalized_issue_key(&args.text("issue_key").unwrap_or_default())?;
     let commit_id = args.text("commit_id").map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     if args.0.contains_key("commit_date") {
         return Err(CoreError::invalid("Commit date is read-only and resolved from Git."));
@@ -1029,6 +1034,7 @@ fn prepare_task(store: &ProjectStore, context: &Context, args: &Args) -> Result<
         lane_id: lane.id,
         title,
         notes: args.text("notes").unwrap_or_default(),
+        issue_key,
         priority,
         kind,
         due_date,
@@ -1044,6 +1050,7 @@ fn execute_prepared_task(store: &ProjectStore, context: &Context, prepared: Prep
     let created = store.create_task(prepared.lane_id, prepared.title, prepared.top)?;
     let task = TaskItem {
         notes: prepared.notes,
+        issue_key: prepared.issue_key,
         priority: prepared.priority.unwrap_or(created.priority),
         kind: prepared.kind.unwrap_or(created.kind),
         due_date: prepared.due_date,
@@ -1085,6 +1092,9 @@ fn update_task(store: &ProjectStore, args: &Args) -> Result<Value, CoreError> {
     }
     if let Some(due) = args.text("due") {
         task.due_date = if due.trim().is_empty() { None } else { Some(due.trim().to_string()) };
+    }
+    if let Some(value) = args.text("issue_key") {
+        task.issue_key = value.trim().to_string();
     }
     if let Some(value) = args.text("commit_id") {
         task.commit_id = Some(value.trim().to_string()).filter(|v| !v.is_empty());
@@ -1623,6 +1633,9 @@ pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
                 }
                 "no_commit_id" => {
                     options.insert("commit_id".into(), json!(""));
+                }
+                "no_issue_key" => {
+                    options.insert("issue_key".into(), json!(""));
                 }
                 "no_module" => {
                     options.insert("module".into(), json!(""));

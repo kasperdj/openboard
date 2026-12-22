@@ -143,6 +143,55 @@ public static class Parts
         return Chip(Ui.Icon(blocked ? "\uE7BA" : "\uE945", 11, brush), task.Agent, brush, $"Held by {task.Agent} · {task.AgentSession.Title()}");
     }
 
+    /// Opens the email a work item was made from, in one click. A button, so pressing it neither
+    /// selects nor drags the card it sits on.
+    public static Button EmailButton(string link)
+    {
+        var button = new Button
+        {
+            Content = Ui.Row(4, Ui.Icon("\uE715", 11, Ui.TextSecondary), Ui.Text("Email", 11.5, null, Ui.TextSecondary)),
+            Padding = new Thickness(5, 1, 5, 2),
+            MinWidth = 0,
+            MinHeight = 0,
+            Background = Ui.Transparent,
+            BorderBrush = Ui.Divider,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        button.Tip("Open the email in Outlook");
+        button.Click += (_, _) =>
+        {
+            if (Uri.TryCreate(OutlookDrop.Openable(link), UriKind.Absolute, out var uri)) _ = Windows.System.Launcher.LaunchUriAsync(uri);
+        };
+        return button;
+    }
+
+    /// A work item's issue key as a link that opens the issue in the outside tracker. A button, so
+    /// pressing it neither selects nor drags the card it sits on.
+    public static Button IssueLink(string issueKey, string link, double size = 11)
+    {
+        var text = Ui.Text(issueKey, size, FontWeights.Medium, Ui.AccentText);
+        text.TextDecorations = Windows.UI.Text.TextDecorations.Underline;
+        var button = new Button
+        {
+            Content = text,
+            Padding = new Thickness(0),
+            MinWidth = 0,
+            MinHeight = 0,
+            Background = Ui.Transparent,
+            BorderBrush = Ui.Transparent,
+            BorderThickness = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        button.Tip($"Open {issueKey} in the issue tracker");
+        button.Click += (_, _) =>
+        {
+            if (Uri.TryCreate(link, UriKind.Absolute, out var uri)) _ = Windows.System.Launcher.LaunchUriAsync(uri);
+        };
+        return button;
+    }
+
     public static Border ModuleChip(Module module) => Chip(Ui.Icon("", 11, Ui.TextSecondary), module.Name, tip: "Module");
 
     public static Border BlockedChip() => Chip(Ui.Icon("", 11, Ui.Critical), "Blocked", Ui.Critical, "Blocked by an unfinished work item");

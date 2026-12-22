@@ -37,6 +37,7 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     ensure_task_agent,
     ensure_added_columns,
     ensure_module_archive_and_task_agent,
+    add_task_issue_key,
 ];
 
 pub(crate) const DEFAULT_LANES: [(&str, TaskStatus); 4] = [
@@ -54,7 +55,7 @@ const LANE_COLUMNS: &str = "id, project_id, name, status, sort_order";
 const TASK_COLUMNS: &str = "t.id, t.project_id, t.lane_id, t.title, t.notes, t.status, t.priority, t.due_date, \
      t.sort_order, t.created_at, t.completed_at, t.number, \
      (SELECT group_concat(tl.label_id, ',') FROM task_label tl WHERE tl.task_id = t.id), \
-     t.kind, t.cycle_id, t.module_id, t.archived_at, t.agent, t.agent_session, t.agent_claim, t.commit_id, t.commit_date";
+     t.kind, t.cycle_id, t.module_id, t.archived_at, t.agent, t.agent_session, t.agent_claim, t.commit_id, t.commit_date, t.issue_key";
 
 pub(crate) fn prepare(conn: &Connection) -> Result<(), CoreError> {
     // The app and the `openboard` command can write at once; wait for the other instead of failing.
@@ -292,6 +293,11 @@ fn add_task_commit_metadata(conn: &Connection) -> Result<(), CoreError> {
     add_column(conn, "task", "commit_date", "TEXT")
 }
 
+/// A work item's key in another tracker; empty for none.
+fn add_task_issue_key(conn: &Connection) -> Result<(), CoreError> {
+    add_column(conn, "task", "issue_key", "TEXT NOT NULL DEFAULT ''")
+}
+
 fn add_task_archive(conn: &Connection) -> Result<(), CoreError> {
     add_column(conn, "task", "archived_at", "INTEGER")
 }
@@ -389,7 +395,7 @@ fn add_connector_state(conn: &Connection) -> Result<(), CoreError> {
     Ok(())
 }
 
-fn ensure_module_archive_and_task_agent(conn: &Connection) -> Result<(), CoreError> {
+pub(crate) fn ensure_module_archive_and_task_agent(conn: &Connection) -> Result<(), CoreError> {
     // Earlier builds used the previous schema version for either agent columns or module archiving.
     ensure_task_agent(conn)?;
     add_column(conn, "module", "archived", "INTEGER NOT NULL DEFAULT 0")
@@ -1063,6 +1069,7 @@ fn task_from_row(row: &Row) -> rusqlite::Result<TaskItem> {
         agent_claim: row.get(19)?,
         commit_id: row.get(20)?,
         commit_date: row.get(21)?,
+        issue_key: row.get(22)?,
     })
 }
 
@@ -1421,8 +1428,8 @@ pub(crate) fn write_task(conn: &Connection, task: &TaskItem) -> Result<(), CoreE
     conn.prepare_cached(
         "INSERT INTO task (id, project_id, lane_id, title, notes, status, priority, due_date, sort_order,
                            created_at, completed_at, number, kind, cycle_id, module_id, archived_at,
-                           agent, agent_session, commit_id, commit_date)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)
+                           agent, agent_session, commit_id, commit_date, issue_key)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)
          ON CONFLICT (id) DO UPDATE SET
              project_id = excluded.project_id, lane_id = excluded.lane_id, title = excluded.title,
              notes = excluded.notes, status = excluded.status, priority = excluded.priority,
@@ -1430,7 +1437,8 @@ pub(crate) fn write_task(conn: &Connection, task: &TaskItem) -> Result<(), CoreE
              created_at = excluded.created_at, completed_at = excluded.completed_at,
              number = excluded.number, kind = excluded.kind, cycle_id = excluded.cycle_id,
              module_id = excluded.module_id, archived_at = excluded.archived_at,
-             commit_id = excluded.commit_id, commit_date = excluded.commit_date",
+             commit_id = excluded.commit_id, commit_date = excluded.commit_date,
+             issue_key = excluded.issue_key",
     )?
     .execute(params![
         task.id,
@@ -1452,7 +1460,8 @@ pub(crate) fn write_task(conn: &Connection, task: &TaskItem) -> Result<(), CoreE
         task.agent,
         task.agent_session,
         task.commit_id,
-        task.commit_date
+        task.commit_date,
+        task.issue_key
     ])?;
     Ok(())
 }

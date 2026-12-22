@@ -386,6 +386,27 @@ public sealed class SettingsWindow : Window
         yield return Card(SettingEntry.LaunchPage, null, Choice(SettingKey.LaunchPage, LaunchPage.LastProject, value => value.Title(), "setting-launch-page"), "");
         yield return Card(SettingEntry.NewTaskPosition, null, Choice(SettingKey.NewTaskPosition, NewTaskPosition.Bottom, value => value.Title(), "setting-new-task-position"), "");
         yield return Card(SettingEntry.ConfirmDeletes, null, Switch(SettingKey.ConfirmDeletes, "setting-confirm-deletes"), "");
+        yield return Heading(SettingEntry.IssueTrackerSection);
+        var tracker = new TextBox
+        {
+            Text = Settings.String(SettingKey.IssueTrackerUrl),
+            PlaceholderText = "https://jira.example.com",
+            Width = 320,
+            IsSpellCheckEnabled = false,
+        }.Id("setting-issue-tracker-url", SettingEntry.IssueTrackerUrl.Title);
+        void SaveTracker()
+        {
+            var address = IssueTracker.Normalized(tracker.Text);
+            if (address != Settings.String(SettingKey.IssueTrackerUrl)) Settings.Set(SettingKey.IssueTrackerUrl, address);
+        }
+        tracker.LostFocus += (_, _) => SaveTracker();
+        tracker.KeyDown += (_, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Enter) SaveTracker();
+        };
+        yield return Card(SettingEntry.IssueTrackerUrl,
+            "The address of your issue tracker, like Jira. A work item's issue key then opens that issue: this address, /browse/, and the key.",
+            tracker, "");
         yield return Heading("Agents");
         var path = new ToggleSwitch { IsOn = CommandPath.IsInstalled(), OnContent = "On", OffContent = "Off", MinWidth = 0 }.Id("setting-command-path");
         path.Toggled += (_, _) =>

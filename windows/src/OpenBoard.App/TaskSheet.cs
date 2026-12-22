@@ -32,6 +32,14 @@ public static class TaskSheet
         dialog.Resources["ContentDialogMinWidth"] = 820.0;
         dialog.Resources["ContentDialogMaxHeight"] = 1000.0;
 
+        var issueKey = new TextBox
+        {
+            PlaceholderText = "Issue key",
+            Text = draft.IssueKey,
+            MaxLength = 40,
+            Width = 240,
+            HorizontalAlignment = HorizontalAlignment.Left,
+        }.Id("sheet-issue-key", "Issue key").Tip("The item's key in another tracker, like EL-995. Shown in place of the work item's own id.");
         var title = new TextBox
         {
             PlaceholderText = "Title",
@@ -66,6 +74,10 @@ public static class TaskSheet
         var createsMore = new ToggleSwitch { OnContent = "Create more", OffContent = "Create more", IsOn = false }.Id("sheet-create-more");
 
         bool CanFinish() => draft.Title.Trim().Length > 0;
+
+        // A new work item starts in the Issue key field, the first one; Enter there goes on to the
+        // title. Editing starts in the title, as before.
+        var firstField = isEditing ? title : issueKey;
 
         void RenderProperties()
         {
@@ -134,17 +146,20 @@ public static class TaskSheet
 
         bool Finish()
         {
+            draft.IssueKey = issueKey.Text;
             draft.Title = title.Text;
             draft.Notes = notes.Text;
             if (!CanFinish()) return false;
             if (isEditing) return model.Apply(draft);
             if (!model.Create(draft)) return false;
             if (!createsMore.IsOn) return true;
+            draft.IssueKey = "";
             draft.Title = "";
             draft.Notes = "";
+            issueKey.Text = "";
             title.Text = "";
             notes.Text = "";
-            title.Focus(FocusState.Programmatic);
+            firstField.Focus(FocusState.Programmatic);
             return false;
         }
 
@@ -159,12 +174,18 @@ public static class TaskSheet
             e.Handled = true;
             if (Finish()) dialog.Hide();
         };
+        issueKey.KeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.Enter) return;
+            e.Handled = true;
+            title.Focus(FocusState.Programmatic);
+        };
         dialog.Opened += (_, _) =>
         {
-            title.Focus(FocusState.Programmatic);
+            firstField.Focus(FocusState.Programmatic);
             dialog.DispatcherQueue.TryEnqueue(() =>
             {
-                if (title.IsLoaded) title.Focus(FocusState.Programmatic);
+                if (firstField.IsLoaded) firstField.Focus(FocusState.Programmatic);
             });
         };
         dialog.IsPrimaryButtonEnabled = CanFinish();
@@ -187,6 +208,7 @@ public static class TaskSheet
         RenderProperties();
         var content = Ui.Column(14,
             header,
+            issueKey,
             title,
             notesFrame,
             properties,
@@ -195,6 +217,7 @@ public static class TaskSheet
         content.Width = 772;
         content.KeyboardAccelerators.Add(save);
         dialog.Tag = new Func<bool>(() =>
+            string.Equals(issueKey.Text.Trim(), source.IssueKey.Trim(), StringComparison.Ordinal) &&
             string.Equals(title.Text.Trim(), source.Title.Trim(), StringComparison.Ordinal) &&
             string.Equals(notes.Text.Trim(), source.Notes.Trim(), StringComparison.Ordinal));
         dialog.Content = content;

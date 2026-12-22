@@ -124,6 +124,8 @@ public sealed record TaskItem
     public string ProjectId { get; set; } = "";
     public string LaneId { get; set; } = "";
     public long Number { get; set; }
+    /// The item's key in another tracker, like "EL-995"; shown in place of `KEY-number` when set.
+    public string IssueKey { get; set; } = "";
     public string Title { get; set; } = "";
     public string Notes { get; set; } = "";
     public TaskStatus Status { get; set; }
