@@ -85,6 +85,19 @@ public sealed class MainWindow : Window
     private bool shownInspector;
     private SettingsWindow? settingsWindow;
 
+    private bool badgeShown;
+    private int badgeTries;
+    private string badgeDay = "";
+
+    /// Puts the number of work items that are overdue or due today on the taskbar button. Called
+    /// whenever the work items change, here or from another program, and when the day changes.
+    private void UpdateTaskbarBadge()
+    {
+        badgeDay = Day.Today;
+        badgeShown = TaskbarBadge.Set(Handle, Model.DueNowCount());
+        badgeTries = badgeShown ? 0 : badgeTries + 1;
+    }
+
     public MainWindow(AppModel model, Launch launch)
     {
         Model = model;
@@ -117,6 +130,11 @@ public sealed class MainWindow : Window
 
         model.PropertyChanged += OnModelChanged;
         model.Reloaded += Invalidate;
+        model.Reloaded += () =>
+        {
+            badgeTries = 0;
+            UpdateTaskbarBadge();
+        };
         Settings.Changed += OnSettingChanged;
         Root.ActualThemeChanged += (_, _) =>
         {
@@ -130,7 +148,14 @@ public sealed class MainWindow : Window
             UpdateChromeTheme();
             RenderNow();
         };
-        poll.Tick += (_, _) => model.PollOutsideChanges();
+        poll.Tick += (_, _) =>
+        {
+            model.PollOutsideChanges();
+            // A new day makes items overdue with no change to them, and a badge the taskbar didn't
+            // take at first (its button wasn't there yet) is tried again.
+            // Where there is no taskbar at all it gives up after a minute, until the next change.
+            if ((!badgeShown && badgeTries < 60) || badgeDay != Day.Today) UpdateTaskbarBadge();
+        };
         poll.Start();
         void RunBackup() => _ = Backups.RunIfDueAsync(model.StorePath, Settings,
             message => DispatcherQueue.TryEnqueue(() => model.ErrorMessage = message));

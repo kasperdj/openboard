@@ -374,7 +374,7 @@ public sealed class TaskPanel
         foreach (var label in taskLabels) labels.Children.Add(Parts.LabelChip(label));
         var add = new Button { Content = Ui.Icon("", 10), Padding = new Thickness(6, 3, 6, 3) }.Tip("Add or remove labels").Id("panel-labels");
         var menu = Ui.Menu();
-        foreach (var label in Model.LabelsFor(task.ProjectId))
+        foreach (var label in Model.LabelsByName(task.ProjectId))
         {
             menu.Items.Add(Ui.Toggle(label.Name, task.LabelIds.Contains(label.Id), _ =>
             {

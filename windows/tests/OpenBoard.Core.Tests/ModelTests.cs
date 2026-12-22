@@ -281,16 +281,117 @@ public class ModelTests
     }
 
     [Fact]
-    public void AProjectMadeInTheAppHasNoToDoLane()
+    public void AProjectMadeInTheAppHasAPlannedLaneAfterTheBacklog()
     {
         using var temp = new TempStore(seeded: true);
         var model = temp.Model();
         model.BeginNewProject();
         model.EditDraft(draft => draft with { Name = "Garden" });
         Assert.True(model.CreateDraftProject());
-        Assert.Equal(new[] { TaskStatus.Backlog, TaskStatus.Doing, TaskStatus.Done }, model.Lanes.Select(lane => lane.Status));
+        Assert.Equal(new[] { "Backlog", "Planned", "In Progress", "Done" }, model.Lanes.Select(lane => lane.Name));
+        Assert.Equal(new[] { TaskStatus.Backlog, TaskStatus.Todo, TaskStatus.Doing, TaskStatus.Done }, model.Lanes.Select(lane => lane.Status));
         model.BeginNewTask();
         Assert.Equal(TaskStatus.Backlog, model.Lanes.First(lane => lane.Id == model.TaskDraft!.LaneId).Status);
+    }
+
+    [Fact]
+    public void LabelsAreSavedAsTheyAreAddedAndPickedByName()
+    {
+        using var temp = new TempStore(seeded: true);
+        var model = temp.Model();
+        var project = model.Projects[0];
+        model.Destination = Destination.Project(project.Id);
+        var before = temp.Store.Labels(project.Id).Count;
+        Assert.True(model.CreateLabel("zebra", "blue", project));
+        Assert.True(model.CreateLabel("Alpha", "blue", project));
+        Assert.Equal(before + 2, temp.Store.Labels(project.Id).Count);
+        Assert.False(model.CreateLabel("   ", "blue", project));
+
+        var names = model.LabelsByName(project.Id).Select(label => label.Name).ToList();
+        Assert.Equal(names.OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase), names);
+        Assert.True(names.IndexOf("Alpha") < names.IndexOf("zebra"));
+        Assert.Equal(model.Labels.Count, names.Count);
+        // The project's own order, used by the Labels page and Project Settings, is as it was.
+        Assert.Equal("Alpha", model.Labels[^1].Name);
+    }
+
+    [Fact]
+    public void OverdueAndDueTodayAreCountedForEveryOpenItem()
+    {
+        using var temp = new TempStore(seeded: true);
+        var model = temp.Model();
+        var project = model.Projects[0];
+        model.Destination = Destination.Project(project.Id);
+        // Start from no due dates at all, in every project.
+        foreach (var other in model.Projects)
+        {
+            foreach (var task in temp.Store.Tasks(other.Id).Where(task => task.DueDate is not null)) temp.Store.UpdateTask(task with { DueDate = null });
+        }
+        model.ReloadTasks();
+        Assert.Equal(0, model.DueNowCount());
+
+        var backlog = model.Lanes.First(lane => lane.Status == TaskStatus.Backlog);
+        var doing = model.Lanes.First(lane => lane.Status == TaskStatus.Doing);
+        var done = model.Lanes.First(lane => lane.Status == TaskStatus.Done);
+        TaskItem Make(string title, Lane lane, string? due)
+        {
+            var made = temp.Store.CreateTask(lane.Id, title, false);
+            return temp.Store.UpdateTask(made with { DueDate = due });
+        }
+        var late = Make("Late in the backlog", backlog, Day.DaysFromToday(-3));
+        Make("Later still, in progress", doing, Day.DaysFromToday(-10));
+        var today = Make("Due today", doing, Day.Today);
+        Make("Due tomorrow", backlog, Day.DaysFromToday(1));
+        Make("Late but done", done, Day.DaysFromToday(-2));
+        Make("No date", backlog, null);
+        // An overdue item in another project counts too.
+        var elsewhere = model.Projects[1];
+        var otherLane = temp.Store.Lanes(elsewhere.Id).First(lane => lane.Status == TaskStatus.Backlog);
+        temp.Store.UpdateTask(temp.Store.CreateTask(otherLane.Id, "Late elsewhere", false) with { DueDate = Day.DaysFromToday(-1) });
+        model.ReloadTasks();
+
+        Assert.Equal(new[] { "Later still, in progress", "Late in the backlog" }, DueWork.Overdue(model.Tasks).Select(task => task.Title));
+        Assert.Equal(new[] { "Due today", "Due tomorrow" }, DueWork.Upcoming(model.Tasks, 7).Select(task => task.Title));
+        Assert.Equal(3, DueWork.DueNowCount(model.Tasks));
+        Assert.Equal(4, model.DueNowCount());
+
+        // Finishing, archiving, or moving the date takes an item out of the count; the count is the
+        // same from Home, where every project is loaded.
+        model.SetTaskStatus(TaskStatus.Done, model.Tasks.First(task => task.Id == today.Id));
+        Assert.Equal(3, model.DueNowCount());
+        model.ArchiveTask(model.Tasks.First(task => task.Id == late.Id));
+        Assert.Equal(2, model.DueNowCount());
+        model.Destination = Destination.Home;
+        Assert.Equal(2, model.DueNowCount());
+    }
+
+    [Fact]
+    public void TheBadgeReadsTheCountAndIsADiscWithANumber()
+    {
+        Assert.Equal("3", BadgeArt.Text(3));
+        Assert.Equal("9", BadgeArt.Text(9));
+        Assert.Equal("9+", BadgeArt.Text(10));
+        Assert.Equal("1 work item is overdue or due today", BadgeArt.Description(1));
+        foreach (var size in new[] { 16, 24, 32 })
+        {
+            var pixels = BadgeArt.Render(8, size);
+            Assert.Equal(size * size * 4, pixels.Length);
+            byte Alpha(int x, int y) => pixels[(y * size + x) * 4 + 3];
+            Assert.Equal(0, Alpha(0, 0));
+            Assert.Equal(255, Alpha(size / 2, size / 2));
+            // Red disc, white strokes: an eight has both. A stroke is under two pixels wide at
+            // the smallest size, so its pixels count from half white up.
+            var white = 0;
+            var red = 0;
+            for (var i = 0; i < pixels.Length; i += 4)
+            {
+                if (pixels[i + 3] < 255) continue;
+                if (pixels[i] > 150 && pixels[i + 1] > 150) white++;
+                else if (pixels[i + 2] > 200 && pixels[i] < 90) red++;
+            }
+            Assert.True(white > size && red > size * 2, $"size {size}: {white} white, {red} red");
+        }
+        Assert.NotEqual(BadgeArt.Render(1, 16), BadgeArt.Render(7, 16));
     }
 
     [Fact]
